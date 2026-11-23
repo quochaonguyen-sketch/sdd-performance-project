@@ -4,7 +4,7 @@ import { canViewPage } from "@/lib/auth/page-access";
 import { queryRiderNoOrders } from "@/lib/dashboard/rider-no-orders";
 import { vietnamDay } from "@/lib/data-sources/catalog";
 import { shiftCalendarDay } from "@/lib/performance/calendar";
-import { getPerformanceDatabase } from "@/lib/performance/database";
+import { withPerformanceDatabase } from "@/lib/performance/database";
 import { getActiveVolumeMaskMap } from "@/lib/rider-volume-mask/service";
 
 export async function GET() {
@@ -22,7 +22,7 @@ export async function GET() {
     // Adjusted volume can make a rider with orders appear to have zero orders.
     const masks = is_super_admin ? [] : [...await getActiveVolumeMaskMap()];
     const excluded = masks.filter(([, mask]) => mask.factor !== 1).map(([code]) => code).sort();
-    const value = await queryRiderNoOrders(await getPerformanceDatabase(), start, yesterday, excluded);
+    const value = await withPerformanceDatabase(prisma => queryRiderNoOrders(prisma, start, yesterday, excluded));
     return NextResponse.json(value, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("[dashboard/rider-no-orders]", error);

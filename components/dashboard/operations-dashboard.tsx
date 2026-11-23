@@ -96,7 +96,7 @@ export function OperationsDashboard() {
   }, []);
   useEffect(() => {
     const initial = setTimeout(() => void load(false), 0);
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(false); }, 60_000);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(false); }, 120_000);
     return () => { clearTimeout(initial); clearInterval(timer); controller.current?.abort(); };
   }, [load]);
   useDashboardSpotlight(root, { ready: !loading, version: updated ? Date.parse(updated) : 0, scope: "operations-overview" });

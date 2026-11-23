@@ -7,7 +7,7 @@ require.extensions['.ts']=(mod,file)=>mod._compile(ts.transpileModule(fs.readFil
 const {getDriverPerformanceExport,parsePerformanceFilters}=require('../lib/performance/driver-performance.ts');
 const {pickupCotWarning}=require('../lib/performance/pickup-warning.ts');
 const {getPerformanceDatabase}=require('../lib/performance/database.ts');
-const {prisma}=require('../lib/prisma/client.ts');
+const prisma = require('../lib/prisma/client.ts').getNodePrisma();
 (async()=>{
  for(const q of ['163735','165712','165193']){
   const filters=parsePerformanceFilters({period:'range',start:'2026-10-23',end:'2026-10-28',q});

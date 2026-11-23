@@ -6,7 +6,7 @@ import { canEditRiderArea } from "@/lib/auth/rider-scope";
 import { invalidateRidersCache } from "@/lib/cache/operations-cache";
 import { readChurnedRiderIds } from "@/lib/dashboard/rider-churn";
 import { OPERATING_AREAS } from "@/lib/locations/operating-areas";
-import { prisma } from "@/lib/prisma/client";
+import { withPrisma } from "@/lib/prisma/client";
 import { getRiderChurnReport, reconcileRiderChurn } from "@/lib/riders/churn-reconciliation";
 
 const input = z.object({ riderIds: z.array(z.string().regex(/^\d{1,30}$/)).min(1).max(5000) });
@@ -27,7 +27,7 @@ export async function GET() {
   if (context instanceof Response) return context;
   try {
     const churnedIds = await readChurnedRiderIds();
-    return reply(await getRiderChurnReport(prisma, churnedIds, context.editableAreas));
+    return reply(await withPrisma(prisma => getRiderChurnReport(prisma, churnedIds, context.editableAreas)));
   } catch (error) {
     console.error("[riders/churn]", error);
     return reply({ error: "Không đối chiếu được tab Info Rider SDD. Hãy thử lại." }, 503);
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   try {
     const churnedIds = await readChurnedRiderIds();
-    const result = await reconcileRiderChurn(prisma, churnedIds, parsed.data.riderIds, context.editableAreas, context.userId);
+    const result = await withPrisma(prisma => reconcileRiderChurn(prisma, churnedIds, parsed.data.riderIds, context.editableAreas, context.userId));
     if (result.updated > 0) invalidateRidersCache();
     return reply(result);
   } catch (error) {

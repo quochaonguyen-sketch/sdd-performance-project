@@ -46,7 +46,8 @@ begin
   select * into j from public.data_source_jobs where id=p_job and source_id='onhold_daily' and worker_id=p_worker
     and status in ('RUNNING','CANCEL_REQUESTED') and phase='publishing' and lease_until>now() for update;
   if not found or j.report_date<>current_day then raise exception 'Invalid OH ownership or closed report date'; end if;
-  if p_started is null or p_started>now() or (p_started at time zone 'Asia/Ho_Chi_Minh')::date<>current_day
+  -- Worker clocks can lead the database slightly on short scans.
+  if p_started is null or p_started>now()+interval '30 seconds' or (p_started at time zone 'Asia/Ho_Chi_Minh')::date<>current_day
     or jsonb_typeof(p_events) is distinct from 'array' or p_input is null or p_excluded is null
     or p_excluded<0 or p_input<>jsonb_array_length(p_events)+p_excluded then raise exception 'Incomplete OH scan'; end if;
   if exists(select 1 from jsonb_array_elements(p_events) r where jsonb_typeof(r)<>'object'
@@ -67,6 +68,7 @@ begin
     or r->>'hour' is null or r->>'status' is null
     or (r ? 'order_code' and length(r->>'order_code') > 100)) then raise exception 'Invalid OH dimensions'; end if;
   if (select count(distinct r->>'order_key') from jsonb_array_elements(p_events) r)<>jsonb_array_length(p_events) then raise exception 'Duplicate OH keys in scan'; end if;
+  p_started:=least(p_started,now());
   perform public.finalize_onhold_days();
   if exists(select 1 from public.onhold_daily_reports where report_date=current_day and finalized_at is not null) then raise exception 'OH day already finalized'; end if;
   -- A legacy snapshot has no dedup keys and cannot be added to cumulative figures.

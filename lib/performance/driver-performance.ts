@@ -1,6 +1,6 @@
 import { cache } from "react";
-import { Prisma } from "@prisma/client";
-import { getPerformanceDatabase } from "./database";
+import { Prisma, type PrismaClient } from "@prisma/client";
+import { withPerformanceDatabase } from "./database";
 import { TtlCache } from "@/lib/cache/ttl-cache";
 import { buildPerformanceAnalysis, shiftPerformanceDate, type PerformanceAnalysis, type PerformanceAnalysisInput } from "@/lib/performance/analysis";
 
@@ -114,8 +114,11 @@ export const getDriverPerformance=cache(async(filters:PerformanceFilters,revisio
 export function getDriverPerformanceExport(filters:PerformanceFilters,mode:"summary"|"daily"="summary"):Promise<PerformanceResult>{
   return loadDriverPerformance(filters,"",true,mode==="daily");
 }
-async function loadDriverPerformance(filters:PerformanceFilters,revision:string,allRows=false,dailyRows=false):Promise<PerformanceResult>{
-  const prisma=await getPerformanceDatabase();
+function loadDriverPerformance(filters:PerformanceFilters,revision:string,allRows=false,dailyRows=false):Promise<PerformanceResult>{
+  return withPerformanceDatabase(prisma => queryDriverPerformance(prisma, filters, revision, allRows, dailyRows));
+}
+
+async function queryDriverPerformance(prisma: PrismaClient, filters: PerformanceFilters, revision: string, allRows: boolean, dailyRows: boolean): Promise<PerformanceResult> {
   const orderBy = orderClause(filters.sort, filters.dir);
   const offset = (filters.page - 1) * filters.pageSize;
   const { start, end } = filters;

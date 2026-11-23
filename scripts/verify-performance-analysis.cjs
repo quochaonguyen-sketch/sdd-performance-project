@@ -11,7 +11,7 @@ Module._resolveFilename = function(request,...args) {
 };
 require.extensions['.ts'] = (module,filename) => module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{ compilerOptions:{ module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true } }).outputText,filename);
 const { getDriverPerformance, parsePerformanceFilters } = require('../lib/performance/driver-performance.ts');
-const { prisma } = require('../lib/prisma/client.ts');
+const prisma = require('../lib/prisma/client.ts').getNodePrisma();
 (async()=>{
   for (const period of ['day','week','month']) {
     const result=await getDriverPerformance(parsePerformanceFilters({period}));

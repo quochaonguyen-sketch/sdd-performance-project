@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma/client";
+import { withPrisma } from "@/lib/prisma/client";
 
 type PerformanceAggregate = {
   report_date: Date;
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
   const end = DATE_RE.test(rawEnd) ? rawEnd : new Date().toISOString().slice(0, 10);
   const start = shiftDate(end, -6);
 
-  const rows = await prisma.$queryRaw<PerformanceAggregate[]>`
+  const rows = await withPrisma(prisma => prisma.$queryRaw<PerformanceAggregate[]>`
     select
       p.report_date::date as report_date,
       p.driver_id,
@@ -55,7 +55,7 @@ export async function GET(request: Request) {
     where upper(coalesce(r.kv, '')) in ('KV1', 'KV2', 'KV3', 'KV4', 'KV5')
       and p.report_date between ${start}::date and ${end}::date
     group by p.report_date, p.driver_id
-  `;
+  `);
 
   const normalize = (value: string) => value.trim().toUpperCase();
   const newLeader = (riderCode: string, riderName: string | null, district: string | null): FailedLeader => ({

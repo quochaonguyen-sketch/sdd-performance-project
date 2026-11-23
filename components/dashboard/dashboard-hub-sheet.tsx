@@ -39,7 +39,7 @@ export function useHubSheet(refreshKey: number) {
       finally { inFlight = false; }
     }
     void load(refreshKey > 0);
-    const timer = setInterval(() => { if (!document.hidden) void load(); }, 60000);
+    const timer = setInterval(() => { if (!document.hidden) void load(); }, 5 * 60_000);
     return () => { controller.abort(); clearInterval(timer); };
   }, [refreshKey]);
   return { data, error };

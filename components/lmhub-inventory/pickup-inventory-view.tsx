@@ -210,7 +210,7 @@ export function PickupInventoryView({ canQueue = false }: { canQueue?: boolean }
         setQueueNote("Worker chưa ghi snapshot pickup mới sau 20 phút. Kiểm tra trang Nguồn dữ liệu.");
       }
     };
-    const timerId = setInterval(() => void tick(), waitingSnapshot ? 8000 : 25000);
+    const timerId = setInterval(() => void tick(), waitingSnapshot ? 8_000 : 60_000);
     const onVisible = () => { if (document.visibilityState === "visible") void tick(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {

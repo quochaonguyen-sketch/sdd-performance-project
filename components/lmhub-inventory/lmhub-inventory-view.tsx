@@ -171,7 +171,7 @@ export function LmhubInventoryView({ canQueue = false }: { canQueue?: boolean })
         setQueueNote("Worker chưa ghi snapshot Delivery mới sau 20 phút. Kiểm tra trang Nguồn dữ liệu.");
       }
     };
-    const timer = setInterval(() => void tick(), waitingSnapshot ? 8000 : 25000);
+    const timer = setInterval(() => void tick(), waitingSnapshot ? 8_000 : 60_000);
     const onVisible = () => { if (document.visibilityState === "visible") void checkSnapshotHead(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { stopped = true; clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };

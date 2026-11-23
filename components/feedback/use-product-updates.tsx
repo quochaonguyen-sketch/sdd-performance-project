@@ -21,7 +21,7 @@ export function ProductUpdatesProvider({ children }: { children: React.ReactNode
     } catch { if (!signal.aborted) setError("Không tải được thông báo. Vui lòng thử lại."); }
     finally { if (!signal.aborted) setLoading(false); }
   }, []);
-  const refresh = useVisiblePolling(load, "product-updates-changed");
+  const refresh = useVisiblePolling(load, "product-updates-changed", 5 * 60_000);
   return <ProductUpdatesContext.Provider value={{ updates, feedbackNotifications, error, loading, refresh }}>{children}</ProductUpdatesContext.Provider>;
 }
 
