@@ -20,6 +20,7 @@
 /.next/
 /.next-local/
 /out/
+/outputs/spx-zones/
 
 # production
 /build
