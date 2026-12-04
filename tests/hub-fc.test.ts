@@ -1,6 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compareHubInbound, parseHubFc } from "../lib/dashboard/hub-fc.ts";
+import { compareHubInbound, compareVolumeFc, parseHubFc } from "../lib/dashboard/hub-fc.ts";
+
+test("volume FC compares Picked as MP and the same-day Delivery remainder as WH", () => {
+  const forecast = { mp: 45_000, wh: 23_817 };
+  assert.deepEqual(compareVolumeFc(forecast, 70_063, 48_012), {
+    mp: { actual: 48_012, fc: 45_000, rate: 48_012 / 45_000 },
+    wh: { actual: 22_051, fc: 23_817, rate: 22_051 / 23_817 },
+  });
+  assert.equal(compareVolumeFc(forecast, null, 10).wh.actual, null);
+  assert.equal(compareVolumeFc(forecast, 10, null).wh.actual, null);
+  assert.equal(compareVolumeFc(forecast, 10, 0).mp.rate, 0);
+  assert.equal(compareVolumeFc(forecast, 10, 20).wh.actual, -10);
+  assert.equal(compareVolumeFc({ mp: 0, wh: null }, 10, 5).mp.rate, null);
+  assert.equal(compareVolumeFc(undefined, 10, 5).wh.rate, null);
+});
 const header=["Date","Day","HCM MP","HCM WH","HCM Total"];
 test("FC reads formatted dates and comma counts after blank/title rows; retains future dates",()=>{
   const result=parseHubFc([[],header,["2026/10/29","Thu","44,219","14,853","59,072"],["2026/11/01","Sun",0,"","10"]]);

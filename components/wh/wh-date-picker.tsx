@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Popover } from "radix-ui";
 import { calendarDays, shiftCalendarDay, shiftCalendarMonth } from "@/lib/performance/calendar";
 import styles from "./wh-date-picker.module.css";
 
@@ -20,7 +21,7 @@ const monthLabel = (m: string) =>
   );
 
 export function WhDateRangePicker({ from, to, maxDate, onApply }: WhDateRangePickerProps) {
-  const pickerRef = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(() => (
     to || from || maxDate || new Date(Date.now() + 7 * 3600000).toISOString()
   ).slice(0, 7));
@@ -37,17 +38,10 @@ export function WhDateRangePicker({ from, to, maxDate, onApply }: WhDateRangePic
     else if (from) setCurrentMonth(from.slice(0, 7));
   }
 
-  // Click outside to close
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
-        pickerRef.current.open = false;
-        setChoosingEnd(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    if (!next) setChoosingEnd(false);
+  }
 
   function handleSelectDay(day: string) {
     if (maxDate && day > maxDate) return;
@@ -69,8 +63,7 @@ export function WhDateRangePicker({ from, to, maxDate, onApply }: WhDateRangePic
 
   function handleApply() {
     onApply(tempFrom, tempTo);
-    if (pickerRef.current) pickerRef.current.open = false;
-    setChoosingEnd(false);
+    changeOpen(false);
   }
 
   function handleQuick(rangeDays: number) {
@@ -78,9 +71,8 @@ export function WhDateRangePicker({ from, to, maxDate, onApply }: WhDateRangePic
     const start = shiftCalendarDay(today, -(rangeDays - 1));
     setTempFrom(start);
     setTempTo(today);
-    setChoosingEnd(false);
     onApply(start, today);
-    if (pickerRef.current) pickerRef.current.open = false;
+    changeOpen(false);
   }
 
   function handleQuickSingle(offsetDays: number) {
@@ -88,9 +80,8 @@ export function WhDateRangePicker({ from, to, maxDate, onApply }: WhDateRangePic
     const day = shiftCalendarDay(today, offsetDays);
     setTempFrom(day);
     setTempTo(day);
-    setChoosingEnd(false);
     onApply(day, day);
-    if (pickerRef.current) pickerRef.current.open = false;
+    changeOpen(false);
   }
 
   const nextMonth = shiftCalendarMonth(currentMonth, 1);
@@ -102,24 +93,22 @@ export function WhDateRangePicker({ from, to, maxDate, onApply }: WhDateRangePic
       : `${fmtDate(from)} – ${fmtDate(to)}`;
 
   return (
-    <div className={styles.pickerWrapper}>
-      <details
-        ref={pickerRef}
-        className={styles.picker}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && pickerRef.current) {
-            pickerRef.current.open = false;
-            setChoosingEnd(false);
-          }
-        }}
-      >
-        <summary className={styles.trigger} aria-label="Chọn lịch từ ngày đến ngày">
+    <Popover.Root open={open} onOpenChange={changeOpen}>
+      <div className={styles.pickerWrapper}>
+        <Popover.Trigger className={styles.trigger} aria-label="Chọn lịch từ ngày đến ngày">
           <CalendarDays size={15} className={styles.triggerIcon} aria-hidden="true" />
           <span className={styles.triggerText}>{triggerLabel}</span>
           <ChevronDown size={14} className={styles.triggerChevron} aria-hidden="true" />
-        </summary>
-
-        <div className={styles.panel} role="region" aria-label="Lịch chọn khoảng ngày">
+        </Popover.Trigger>
+      </div>
+      <Popover.Portal>
+        <Popover.Content
+          className={styles.panel}
+          align="end"
+          sideOffset={8}
+          collisionPadding={12}
+          aria-label="Lịch chọn khoảng ngày"
+        >
           {/* Header displaying selected From & To */}
           <div className={styles.selectionRow}>
             <div className={`${styles.selectionBox} ${!choosingEnd ? styles.selectionBoxActive : ""}`}>
@@ -235,8 +224,8 @@ export function WhDateRangePicker({ from, to, maxDate, onApply }: WhDateRangePic
               Áp dụng
             </button>
           </div>
-        </div>
-      </details>
-    </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

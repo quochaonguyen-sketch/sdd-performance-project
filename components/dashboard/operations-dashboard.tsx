@@ -14,7 +14,6 @@ import spotlight from "./dashboard-spotlight.module.css";
 import s from "./operations-dashboard.module.css";
 import { DashboardVolume } from "./dashboard-volume";
 import { DashboardHubSheet, useHubSheet } from "./dashboard-hub-sheet";
-import { DashboardFc } from "./dashboard-fc";
 import { DashboardReportButton } from "./dashboard-report-button";
 import type { DashboardVolumeData } from "@/lib/dashboard/volume-overview";
 import type { RiderNoOrdersReport } from "@/lib/dashboard/rider-no-orders";
@@ -152,12 +151,11 @@ export function DashboardOverviewContent({ data, loading, updated, onRefresh, re
 
     <section id="volume-overview" className={s.volumeSection} aria-label="Volume & FC">
       <SectionTitle number="01" title="Volume & FC" sub="Sản lượng giao nhận KV1–KV5 và FC HCM theo ngày" />
-      <DashboardVolume source={data.volume} loading={data.volume.loading ?? loading}>
-        <DashboardFc
-          source={hub.error ? { data: null, error: "Chưa cập nhật được nguồn FC. Thử làm mới Dashboard." } : hub.data?.fc}
-          hub={hub.error ? null : hub.data}
-        />
-      </DashboardVolume>
+      <DashboardVolume
+        source={data.volume}
+        loading={data.volume.loading ?? loading}
+        fc={hub.error ? { data: null, error: "Chưa cập nhật được nguồn FC. Thử làm mới Dashboard." } : hub.data?.fc}
+      />
     </section>
 
     <SectionTitle number="02" title="Live Operations" sub="Tiến độ hiện tại" />

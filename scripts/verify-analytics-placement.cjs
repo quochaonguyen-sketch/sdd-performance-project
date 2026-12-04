@@ -46,36 +46,39 @@ const unavailable = render(DashboardOverviewContent, { ...dashboardProps, data: 
 assert.ok(!unavailable.includes('Rider A'));
 assert.ok(unavailable.includes('Bạn chưa có quyền xem mục này.'));
 const { DashboardFc } = require('../components/dashboard/dashboard-fc.tsx');
-const { parseHubFc } = require('../lib/dashboard/hub-fc.ts');
+const { parseHubFc, compareVolumeFc } = require('../lib/dashboard/hub-fc.ts');
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
 const nextDay = new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10);
-const fcComparison = render(DashboardFc, {
-  source: { data: parseHubFc([['Date', 'Day', 'HCM MP', 'HCM WH', 'HCM Total'], [yesterday, 'Yesterday', 500, 500, 1000], [today, 'Today', 500, 500, 1000], [nextDay, 'Tomorrow', 400, 400, 800]]), error: null },
-  hub: { date: today, totals: { lm_hub_inbounded_order_qty_eod: 777 }, inboundByDate: { [yesterday]: 900 } },
-});
+const forecast = parseHubFc([['Date', 'Day', 'HCM MP', 'HCM WH', 'HCM Total'], [yesterday, 'Yesterday', 500, 400, 900], [today, 'Today', 500, 500, 1000], [nextDay, 'Tomorrow', 400, 400, 800]]);
+const fcProps = {
+  selectedDate: yesterday,
+  onDateChange() {},
+  getComparison: day => compareVolumeFc(forecast.rows.find(row => row.date === day), day === yesterday ? 960 : null, day === yesterday ? 600 : null),
+};
+const fcComparison = render(DashboardFc, { ...fcProps, source: { data: forecast, error: null } });
 assert.ok(fcComparison.includes('FC so với thực tế'));
 assert.ok(fcComparison.includes('FC theo tháng'));
 assert.match(fcComparison, new RegExp(`<input[^>]+type="date"[^>]+value="${yesterday}"`));
-assert.ok(!fcComparison.includes('Hôm nay, tạm tính'));
-assert.ok(fcComparison.includes('-100'));
-assert.ok(fcComparison.includes('-10%'));
+assert.match(fcComparison, /data-stream="mp"[\s\S]*120%[\s\S]*600/);
+assert.match(fcComparison, /data-stream="wh"[\s\S]*90%[\s\S]*360/);
 assert.equal((fcComparison.match(/data-selected="true"/g) ?? []).length, 1);
 const fcWithoutHistory = render(DashboardFc, {
-  source: { data: parseHubFc([['Date', 'Day', 'HCM MP', 'HCM WH', 'HCM Total'], [yesterday, 'Yesterday', 500, 500, 1000]]), error: null },
-  hub: { date: today, totals: { lm_hub_inbounded_order_qty_eod: 777 } },
+  ...fcProps,
+  selectedDate: nextDay,
+  source: { data: forecast, error: null },
 });
-assert.ok(fcWithoutHistory.includes('Chưa có Inbound thực tế cho ngày này.'));
-assert.ok(!fcWithoutHistory.includes('777'));
-const fcLoading = render(DashboardFc, {});
+assert.match(fcWithoutHistory, /data-stream="mp"[\s\S]*<dd>—<\/dd>[\s\S]*<dd>400<\/dd>/);
+const fcLoading = render(DashboardFc, fcProps);
 assert.ok(fcLoading.includes('Đang tải dự báo FC và sản lượng thực tế'));
 assert.ok(!fcLoading.includes('<select'));
 const fcUnavailable = render(DashboardFc, {
+  ...fcProps,
   source: { data: null, error: 'Nguồn FC chưa khả dụng.' },
-  hub: { date: yesterday, totals: { lm_hub_inbounded_order_qty_eod: 900 } },
+  getComparison: () => compareVolumeFc(undefined, 960, 600),
 });
 assert.ok(fcUnavailable.includes('Nguồn FC chưa khả dụng.'));
-assert.ok(fcUnavailable.includes('900'));
+assert.ok(fcUnavailable.includes('360'));
 const { OHAnalysisContent } = require('../components/onhold/oh-analysis.tsx');
 const onhold = render(OHAnalysisContent, { source: { data: { reports: [], cells: [] }, error: null }, end: '2026-10-30', loading: false, onRefresh() {} });
 assert.ok(onhold.includes('Phân tích Onhold'));

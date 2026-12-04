@@ -14,6 +14,7 @@ import { NavigationPendingIndicator } from "@/components/layout/navigation-pendi
 import { RouteReveal } from "@/components/layout/route-reveal";
 import { SidebarNavigation } from "@/components/layout/sidebar-navigation";
 import { NavigationGroup } from "@/components/layout/navigation-group";
+import { ProductUpdateBadge } from "@/components/feedback/product-update-badge";
 import { ProductUpdateNotifications } from "@/components/feedback/product-update-notifications";
 import { useRememberedLinks } from "@/components/layout/filter-memory";
 import { FeedbackPopup } from "@/components/feedback/feedback-popup";
@@ -203,17 +204,17 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
                 if (moduleItems.find(child=>group.paths.includes(child.href))?.href !== item.href) return null;
                 const items = moduleItems.filter(child => group.paths.includes(child.href));
                 return <NavigationGroup key={`${group.label}:${pathname}`} label={group.label} icon={group.icon} active={items.some(child => isNavigationItemActive(child, pathname, searchParams.get("view")))}>
-                  {items.map(child => <Link prefetch={false} key={child.href} href={rememberedHref(child.href)} aria-current={isNavigationItemActive(child, pathname, searchParams.get("view")) ? "page" : undefined} className={cn("app-nav-link", isNavigationItemActive(child, pathname, searchParams.get("view")) && "is-active")}><child.icon size={16} aria-hidden="true"/><span>{child.label}</span><NavigationPendingIndicator/></Link>)}
+                  {items.map(child => <Link prefetch={false} key={child.href} href={rememberedHref(child.href)} aria-current={isNavigationItemActive(child, pathname, searchParams.get("view")) ? "page" : undefined} className={cn("app-nav-link", isNavigationItemActive(child, pathname, searchParams.get("view")) && "is-active")}><child.icon size={16} aria-hidden="true"/><span>{child.label}</span><ProductUpdateBadge href={child.href} /><NavigationPendingIndicator/></Link>)}
                 </NavigationGroup>;
               }
               const active = isNavigationItemActive(item, pathname, searchParams.get("view"));
               const Icon = item.icon;
-              return <Link prefetch={false} key={item.href} href={rememberedHref(item.href)} aria-current={active ? "page" : undefined} className={cn("app-nav-link", active && "is-active")}><Icon size={17} aria-hidden="true" /><span>{item.label}</span><NavigationPendingIndicator /></Link>;
+              return <Link prefetch={false} key={item.href} href={rememberedHref(item.href)} aria-current={active ? "page" : undefined} className={cn("app-nav-link", active && "is-active")}><Icon size={17} aria-hidden="true" /><span>{item.label}</span><ProductUpdateBadge href={item.href} /><NavigationPendingIndicator /></Link>;
             })}
             {selectedModule === "operations" ? <>
               <p className="app-nav-eyebrow app-nav-eyebrow-secondary">Operations Management</p>
               {visiblePickupItems.length ? <NavigationGroup key={`pickup:${pathname}:${searchParams.get("view") ?? ""}`} label="Pickup Management" icon={ListChecks} active={visiblePickupItems.some(item => isNavigationItemActive(item, pathname, searchParams.get("view")))}>
-                {visiblePickupItems.map((item) => <Link prefetch={false} key={item.href} href={rememberedHref(item.href)} aria-current={isNavigationItemActive(item, pathname, searchParams.get("view")) ? "page" : undefined} className={cn("app-nav-link", isNavigationItemActive(item, pathname, searchParams.get("view")) && "is-active")}><item.icon size={16} aria-hidden="true" /><span>{item.label}</span><NavigationPendingIndicator /></Link>)}
+                {visiblePickupItems.map((item) => <Link prefetch={false} key={item.href} href={rememberedHref(item.href)} aria-current={isNavigationItemActive(item, pathname, searchParams.get("view")) ? "page" : undefined} className={cn("app-nav-link", isNavigationItemActive(item, pathname, searchParams.get("view")) && "is-active")}><item.icon size={16} aria-hidden="true" /><span>{item.label}</span><ProductUpdateBadge href={item.href} /><NavigationPendingIndicator /></Link>)}
               </NavigationGroup> : null}
             </> : null}
           </SidebarNavigation>
@@ -286,12 +287,12 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
               if (moreNavItems.find(child=>group.paths.includes(child.href))?.href !== item.href) return null;
               const items = moreNavItems.filter(child => group.paths.includes(child.href));
               return <NavigationGroup key={`mobile:${group.label}:${pathname}:${searchParams.get("view") ?? ""}`} label={group.label} icon={group.icon} active={items.some(child => isNavigationItemActive(child, pathname, searchParams.get("view")))} mobile>
-                {items.map(child => <Link prefetch={false} key={child.href} href={rememberedHref(child.href)} onClick={() => setMoreOpen(false)} aria-current={isNavigationItemActive(child, pathname, searchParams.get("view")) ? "page" : undefined} className={cn("app-more-link", isNavigationItemActive(child, pathname, searchParams.get("view")) && "is-active")}><child.icon size={17} aria-hidden="true"/><span>{child.label}</span><NavigationPendingIndicator/></Link>)}
+                {items.map(child => <Link prefetch={false} key={child.href} href={rememberedHref(child.href)} onClick={() => setMoreOpen(false)} aria-current={isNavigationItemActive(child, pathname, searchParams.get("view")) ? "page" : undefined} className={cn("app-more-link", isNavigationItemActive(child, pathname, searchParams.get("view")) && "is-active")}><child.icon size={17} aria-hidden="true"/><span>{child.label}</span><ProductUpdateBadge href={child.href} /><NavigationPendingIndicator/></Link>)}
               </NavigationGroup>;
             }
             const active = isNavigationItemActive(item, pathname, searchParams.get("view"));
             const Icon = item.icon;
-            return <Link prefetch={false} key={item.href} href={rememberedHref(item.href)} onClick={() => setMoreOpen(false)} aria-current={active ? "page" : undefined} className={cn("app-more-link", active && "is-active")}><Icon size={17} aria-hidden="true" /><span>{item.label}</span><NavigationPendingIndicator /></Link>;
+            return <Link prefetch={false} key={item.href} href={rememberedHref(item.href)} onClick={() => setMoreOpen(false)} aria-current={active ? "page" : undefined} className={cn("app-more-link", active && "is-active")}><Icon size={17} aria-hidden="true" /><span>{item.label}</span><ProductUpdateBadge href={item.href} /><NavigationPendingIndicator /></Link>;
           })}
         </div>
         <button type="button" onClick={() => void signOut()} className="app-more-signout"><LogOut size={17} />Đăng xuất</button>
@@ -301,7 +302,7 @@ export function AppShell({ children, user }: { children: React.ReactNode; user: 
         {mobileNavItems.filter(item=>allowedHref(item.href)).map((item) => {
           const active = isNavigationItemActive(item, pathname, null);
           const Icon = item.icon;
-          return <Link prefetch={false} key={item.href} href={rememberedHref(item.href)} aria-current={active ? "page" : undefined} className={cn("app-taskbar-link", active && "is-active")}><Icon size={19} aria-hidden="true" /><span>{item.label}</span><NavigationPendingIndicator /></Link>;
+          return <Link prefetch={false} key={item.href} href={rememberedHref(item.href)} aria-current={active ? "page" : undefined} className={cn("app-taskbar-link", active && "is-active")}><Icon size={19} aria-hidden="true" /><span>{item.label}</span><ProductUpdateBadge href={item.href} /><NavigationPendingIndicator /></Link>;
         })}
         <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((current) => !current)} className={cn("app-taskbar-link", (moreOpen || moreRouteActive) && "is-active")}>
           {moreOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}<span>Thêm</span>

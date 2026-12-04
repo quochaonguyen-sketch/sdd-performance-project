@@ -26,6 +26,21 @@ export function parseHubFc(grid: unknown[][]) {
   return { rows, checkedAt: new Date().toISOString(), months: [...new Set(rows.map(r => r.date.slice(0,7)))] };
 }
 export type HubFc = ReturnType<typeof parseHubFc>;
+
+export function compareVolumeFc(
+  forecast: { mp: number | null; wh: number | null } | undefined,
+  delivery: number | null,
+  pickup: number | null,
+) {
+  const compare = (actual: number | null, fc: number | null) => ({
+    actual,
+    fc,
+    rate: actual !== null && fc !== null && fc > 0 ? actual / fc : null,
+  });
+  const wh = delivery !== null && pickup !== null ? delivery - pickup : null;
+  return { mp: compare(pickup, forecast?.mp ?? null), wh: compare(wh, forecast?.wh ?? null) };
+}
+
 export type HubInbound = {
   date: string;
   totals: Record<string, number | null>;

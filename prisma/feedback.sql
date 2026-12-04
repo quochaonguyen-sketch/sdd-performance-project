@@ -32,3 +32,6 @@ alter table public.product_update_reads enable row level security;
 -- Access goes through authenticated server endpoints with current profile checks.
 revoke all on public.user_feedback, public.product_updates, public.product_update_reads from anon, authenticated;
 grant all on public.user_feedback, public.product_updates, public.product_update_reads to service_role;
+
+-- Run for both existing and new installations before deploying page-linked updates.
+alter table public.product_updates add column if not exists page_path text not null default '';

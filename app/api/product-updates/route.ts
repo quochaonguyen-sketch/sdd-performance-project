@@ -7,7 +7,7 @@ export async function GET() {
   if (!context) return Response.json({ error: "Chưa đăng nhập." }, { status: 401 });
   const client = createAdminClient();
   const [{ data, error }, privateNotifications] = await Promise.all([
-    client.from("product_updates").select("id,title,content,created_at").order("created_at", { ascending: false }).limit(50),
+    client.from("product_updates").select("id,title,content,page_path,created_at").order("created_at", { ascending: false }).limit(50),
     client.from("feedback_notifications").select("id,feedback_id,title,response,status,read_at,created_at").eq("user_id", context.user.id).order("created_at", { ascending: false }).limit(50),
   ]);
   if (error) return Response.json({ error: "Không tải được thông báo." }, { status: 500 });

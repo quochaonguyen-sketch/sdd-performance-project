@@ -4,6 +4,16 @@ import { feedbackSchema, reviewSchema, updateSchema } from "../lib/feedback/mode
 import { feedbackListSchema, feedbackSearchFilter, FEEDBACK_PAGE_SIZE } from "../lib/feedback/query.ts";
 
 const feedback = { kind: "BUG", title: "  Lỗi rider  ", content: "Không tải được danh sách rider.", page_path: "/riders" };
+test("announcements accept internal tabs and reject unsafe destinations", () => {
+  const update = { title: "Cập nhật mới", content: "Đã sửa chức năng báo cáo." };
+  assert.equal(updateSchema.parse(update).page_path, "");
+  for (const page_path of ["/dashboard", "/pickup-management?view=replacement"]) {
+    assert.equal(updateSchema.parse({ ...update, page_path }).page_path, page_path);
+  }
+  for (const page_path of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)"]) {
+    assert.equal(updateSchema.safeParse({ ...update, page_path }).success, false);
+  }
+});
 test("feedback validates input and strips client-supplied ownership and status", () => {
   const parsed = feedbackSchema.parse({ ...feedback, user_id: "another-user", status: "RESOLVED" });
   assert.equal(parsed.title, "Lỗi rider");

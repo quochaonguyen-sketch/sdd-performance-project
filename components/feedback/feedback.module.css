@@ -139,3 +139,11 @@
 .badge[data-rating='good'] { color: var(--color-success); background: var(--color-success-soft); }
 .badge[data-rating='poor'] { color: var(--color-error); background: var(--color-error-soft); }
 .badge[data-rating='needs-improvement'] { color: var(--color-return-warning-ink); background: var(--color-warning-soft); }
+
+.tabNew { display: inline-flex; flex-shrink: 0; margin-left: auto; padding: 2px 5px; border-radius: 4px; background: var(--color-accent); color: var(--color-paper); font: 700 9px/1.4 var(--font-mono); letter-spacing: .04em; }
+.updateNotice { position: fixed; z-index: 70; top: 80px; right: 20px; width: min(360px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--color-rule); border-radius: 12px; background: var(--color-paper); color: var(--color-ink); box-shadow: 0 12px 36px #0002; }
+.updateNotice > small { display: block; color: var(--color-accent); font-size: 10px; margin-bottom: 10px; padding-right: 25px; }
+.updateNotice > strong { display: block; overflow-wrap: anywhere; }
+.updateNotice p { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; margin: 10px 0; }
+.updateNotice > a { font-size: 13px; text-decoration: underline; }
+.dismissUpdate { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
