@@ -13,7 +13,7 @@ test('compact pivot preserves filtered totals, names, blank values and date orde
   assert.deepEqual(ohPivotIndex(restored.cells), ohPivotIndex(cells));
 });
 
-test('missing rider IDs use names and exact unique directory matches without inventing identities', () => {
+test('missing rider IDs stay unresolved even when a directory name uniquely matches', () => {
   const directory = [{ rider_code: 'R1', rider_name: 'Nguyễn Văn A' }, { rider_code: 'R2', rider_name: 'Trần Văn B' }, { rider_code: 'R3', rider_name: 'Trần Văn B' }];
   const rows = resolveOHRiders([
     { rider_code: '0', rider_name: ' nguyễn  văn a ' },
@@ -23,7 +23,7 @@ test('missing rider IDs use names and exact unique directory matches without inv
     { rider_code: 'R9', rider_name: 'Unknown' },
     { rider_code: 'R9', rider_name: 'Tên từ nguồn OH' },
   ], directory);
-  assert.equal(rows[0].rider_code, 'R1');
+  assert.equal(rows[0].rider_code, 'unknown');
   assert.equal(rows[1].rider_name, 'Nguyễn Văn A');
   assert.equal(rows[2].rider_code, 'unknown', 'Duplicate names cannot be assigned an arbitrary ID');
   assert.equal(rows[2].rider_name, 'Trần Văn B');
@@ -35,10 +35,11 @@ test('rider ranking recovers a later name for the same ID and retains name-only 
   const row: OHCell = { report_date: '2026-11-06', area: 'Khu vực 1', reason: '169', hour: 10, status: 5, orders: 2, rider_code: 'R1', rider_name: 'Chưa rõ rider' };
   const rows = [row, { ...row, rider_name: 'Tên rider' }, { ...row, rider_code: '0', rider_name: ' tên RIDER ' }];
   const ranks = ohRankings(rows, 'rider');
-  assert.equal(ranks.length, 1);
+  assert.equal(ranks.length, 2);
   assert.equal(ranks[0].name, 'Tên rider');
-  assert.equal(ranks[0].orders, 6);
-  assert.equal(ohSummary(rows).total, ranks[0].orders);
+  assert.equal(ranks[0].orders, 4);
+  assert.equal(ranks[1].detail, 'Chưa có mã rider');
+  assert.equal(ohSummary(rows).total, ranks.reduce((n,r)=>n+r.orders,0));
 });
 
 test('ISO week selection handles year boundaries, invalid weeks and current partial week', () => {
@@ -102,7 +103,7 @@ test('rankings scope by district + ward and stable rider code, descending OH cou
   assert.deepEqual(ohRankings(rows, 'rider').map(r => [r.detail, r.orders]), [['R2', 8], ['R1', 5]]);
   assert.equal(ohRankings(rows, 'ward').length, 2);
   assert.equal(ohRankings(rows.filter(c => c.district === 'Quận 1'), 'district')[0].orders, 5);
-  assert.equal(ohRankings([row, { ...row, rider_code: '0', orders: 4, rider_name: ' rider a ' }], 'rider').length, 1);
+  assert.equal(ohRankings([row, { ...row, rider_code: '0', orders: 4, rider_name: ' rider a ' }], 'rider').length, 2);
   assert.equal(ohRankings([row, { ...row, rider_code: 'R2' }, { ...row, rider_code: '0' }], 'rider').length, 3);
 
   const riderRankings = ohRankings(rows, 'rider');

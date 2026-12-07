@@ -136,7 +136,6 @@ const riderValue = (value?: string | null) => value && !missingRider.has(normali
 
 export function resolveOHRiders<T extends RiderIdentity>(rows: T[], directory: RiderIdentity[] = []): T[] {
   const byCode = new Map<string, string>();
-  const byName = new Map<string, Set<string>>();
   const identities = new Map<string, string>();
   function normalized(value?: string | null) {
     if (!value) return "";
@@ -151,13 +150,11 @@ export function resolveOHRiders<T extends RiderIdentity>(rows: T[], directory: R
     const code = usable(row.rider_code), name = usable(row.rider_name);
     if (!code || !name) continue;
     if (!byCode.has(code)) byCode.set(code, name);
-    const key = normalized(name), codes = byName.get(key) ?? new Set<string>();
-    codes.add(code); byName.set(key, codes);
   }
   return rows.map(row => {
-    let code = usable(row.rider_code), name = usable(row.rider_name);
-    const candidates = !code && name ? byName.get(normalized(name)) : undefined;
-    if (!code && candidates?.size === 1) code = candidates.values().next().value!;
+    const code = usable(row.rider_code);
+    let name = usable(row.rider_name);
+    // A display name never establishes driver identity; only API reconciliation may fill an ID.
     if (!name && code) name = byCode.get(code) ?? "";
     const rider_code = code || "unknown", rider_name = name || "Chưa rõ rider";
     return rider_code === row.rider_code && rider_name === row.rider_name ? row : { ...row, rider_code, rider_name };
