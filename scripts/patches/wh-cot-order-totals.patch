@@ -1,6 +1,42 @@
 --- a/components/wh/wh-dashboard.tsx
 +++ b/components/wh/wh-dashboard.tsx
-@@ -908,16 +908,17 @@
+@@ -99,6 +99,20 @@
+ ] as const;
+ 
+ const areaHandoverMetrics = handoverMetrics.filter(metric => metric.key !== "received");
++const combinedHandoverMetrics = areaHandoverMetrics.map(metric => ({ ...metric, label: metric.key === "total" ? "Tổng đơn" : metric.label }));
++
++function combineHandoverCounts(items: WhHandoverCounts[], riders: number | undefined): WhHandoverCounts {
++  const total = emptyHandoverCounts();
++  for (const item of items) {
++    total.total += item.total;
++    total.received += item.received;
++    total.delivered += item.delivered;
++    total.ontime += item.ontime;
++    total.late += item.late;
++  }
++  return { ...total, riders };
++}
++
+ 
+ function HandoverValue({ stats, metric }: { stats: WhHandoverCounts; metric: keyof WhHandoverCounts }) {
+   if (metric !== "ontime" && metric !== "late") {
+@@ -647,8 +661,12 @@
+       const shift = WH_HANDOVER_SHIFTS.find(item => item.label === window.label);
+       return { ...window, name: shift?.name ?? window.label, hours: shift?.hours, total };
+     });
+-    return { windows, areas };
+-  }, [area, handoverWindows, expired]);
++    const byArea = Object.fromEntries(areas.map(({ key }) => [key, combineHandoverCounts(
++      windows.map(window => window.areas[key]),
++      periodSummary?.byArea[key]?.riders ?? counts(rows.filter(order => order.area === key && whReportDate(order)), data?.day ?? "", now).riders,
++    )]));
++    return { windows, areas, byArea, combined: combineHandoverCounts(windows.map(window => window.total), c.riders) };
++  }, [area, handoverWindows, expired, periodSummary, rows, data?.day, now, c.riders]);
+ 
+   const orderStatuses = [
+     { label: "Đang giao", value: c.delivering, tone: "active" },
+@@ -908,16 +926,18 @@
                </button>
              </div>
            </header>
@@ -10,31 +46,43 @@
                <div className={styles.scroll} role="region" aria-label="So sánh COT1 và COT2 theo khu vực" tabIndex={0}>
                  <table className={styles.handoverTable}>
                    <caption className={styles.caption}>Tiến độ bàn giao COT1 và COT2 theo khu vực</caption>
--                  <colgroup span={1} />
-+                  <colgroup span={2} />
+                   <colgroup span={1} />
++                  <colgroup span={combinedHandoverMetrics.length} />
                    {handover.windows.map(window => <colgroup key={window.label} span={areaHandoverMetrics.length} />)}
                    <thead>
                      <tr>
                        <th scope="col" rowSpan={2} className={styles.handoverArea}>Khu vực</th>
-+                      <th scope="col" rowSpan={2} className={`${styles.colRight} ${styles.handoverCombined}`}>Tổng đơn<small>COT1 + COT2</small></th>
++                      <th scope="colgroup" colSpan={combinedHandoverMetrics.length} className={`${styles.handoverGroup} ${styles.handoverCombined}`}>COT1 + COT2<small>Tổng theo khu vực</small></th>
                        {handover.windows.map(window => (
                          <th key={window.label} scope="colgroup" colSpan={areaHandoverMetrics.length} className={styles.handoverGroup}>
                            {window.name}<small>{window.hours}</small>
-@@ -943,6 +944,7 @@
+@@ -925,6 +945,7 @@
+                       ))}
+                     </tr>
+                     <tr>
++                      {combinedHandoverMetrics.map(({ key, label }) => <th key={key} scope="col" className={`${styles.colRight} ${styles.handoverCombined}`}>{label}</th>)}
+                       {handover.windows.map(window => (
+                         <Fragment key={window.label}>
+                           {areaHandoverMetrics.map(({ key, label }, index) => (
+@@ -943,6 +964,9 @@
                              {label}
                            </span>
                          </th>
-+                        <td className={`${styles.colRight} ${styles.handoverCombined}`}>{fmt(handover.windows.reduce((sum, window) => sum + window.areas[key].total, 0))}</td>
++                        {combinedHandoverMetrics.map(({ key: metric }) => <td key={metric} className={`${styles.colRight} ${styles.handoverCombined}`}>
++                          <HandoverValue stats={handover.byArea[key]} metric={metric} />
++                        </td>)}
                          {handover.windows.map(window => (
                            <Fragment key={window.label}>
                              {areaHandoverMetrics.map(({ key: metric }, index) => (
-@@ -955,10 +957,19 @@
+@@ -955,10 +979,21 @@
                        </tr>
                      ))}
                    </tbody>
 +                  <tfoot><tr>
 +                    <th scope="row" className={styles.handoverArea}>Tổng cộng</th>
-+                    <td className={`${styles.colRight} ${styles.handoverCombined}`}>{fmt(handover.windows.reduce((sum, window) => sum + window.total.total, 0))}</td>
++                    {combinedHandoverMetrics.map(({ key: metric }) => <td key={metric} className={`${styles.colRight} ${styles.handoverCombined}`}>
++                      <HandoverValue stats={handover.combined} metric={metric} />
++                    </td>)}
 +                    {handover.windows.map(window => <Fragment key={window.label}>
 +                      {areaHandoverMetrics.map(({ key: metric }, index) => <td key={metric} data-start={index === 0} className={styles.colRight}>
 +                        <HandoverValue stats={window.total} metric={metric} />
@@ -51,6 +99,15 @@
  
 --- a/components/wh/wh.module.css
 +++ b/components/wh/wh.module.css
+@@ -219,7 +219,7 @@
+   .overviewTable :is(th, td) { padding-inline: 4px; }
+   .overviewStatuses > div { display: grid; }
+ }
+-.page .handoverTable{min-width:760px;border-collapse:separate;border-spacing:0}
++.page .handoverTable{min-width:1200px;border-collapse:separate;border-spacing:0}
+ .handoverTable :is(th,td){padding:7px 12px}
+ .handoverTable tbody tr:last-child>*{border-bottom:0}
+ .handoverTable .handoverGroup{text-align:center;color:var(--color-accent);font-size:14px}
 @@ -493,3 +493,8 @@
    background: var(--color-accent-hover);
    border-color: var(--color-accent-hover);
@@ -62,29 +119,34 @@
 +.handoverTable tfoot .handoverCombined { background: var(--color-accent-soft); }
 --- a/scripts/verify-wh-tracking.cjs
 +++ b/scripts/verify-wh-tracking.cjs
-@@ -171,14 +171,17 @@
+@@ -170,15 +170,20 @@
+  assert.deepEqual(readCells(cot1Summary),['1','1','1','1','1100%','00%']);
   assert.deepEqual(readCells(cot2Summary),['2','1','2','1','00%','1100%']);
   const handoverTable=html.match(/<table class="handoverTable">[\s\S]*?<\/table>/)[0];
-  assert.equal((handoverTable.match(/scope="colgroup"/g)??[]).length,2);
+- assert.equal((handoverTable.match(/scope="colgroup"/g)??[]).length,2);
 - assert.equal((handoverTable.match(/scope="row"/g)??[]).length,6);
+- assert.equal((handoverTable.match(/>Tổng rider<\/th>/g)??[]).length,2);
++ assert.equal((handoverTable.match(/scope="colgroup"/g)??[]).length,3);
 + assert.equal((handoverTable.match(/scope="row"/g)??[]).length,7);
-  assert.equal((handoverTable.match(/>Tổng rider<\/th>/g)??[]).length,2);
++ assert.equal((handoverTable.match(/>Tổng rider<\/th>/g)??[]).length,3);
   assert.equal((handoverTable.match(/>Total<\/th><th[^>]*>Tổng rider<\/th><th[^>]*>Delivered<\/th>/g)??[]).length,2);
   assert.ok(!handoverTable.includes('>Received<'));
 - assert.equal((handoverTable.match(/<td /g)??[]).length,60);
-+ assert.equal((handoverTable.match(/<td /g)??[]).length,77);
++ assert.equal((handoverTable.match(/<td /g)??[]).length,105);
   const kv5Handover=handoverTable.split('<tr>').find(row=>row.includes('data-area="KV5"'));
 - assert.deepEqual([readCells(kv5Handover)[1],readCells(kv5Handover)[6]],['0','1']);
 - assert.ok(!handoverTable.includes('>Tổng<'));
-+ assert.deepEqual([readCells(kv5Handover)[2],readCells(kv5Handover)[7]],['0','1']);
++ assert.deepEqual([readCells(kv5Handover)[6],readCells(kv5Handover)[11]],['0','1']);
 + assert.ok(handoverTable.includes('COT1 + COT2'));
 + assert.ok(!html.includes('data-cot-total'));
++ // The same rider appears in both shifts: combined is one, not their sum of two.
 + const totalRow=handoverTable.match(/<tfoot><tr>[\s\S]*?<\/tr><\/tfoot>/)[0];
-+ assert.deepEqual(readCells(totalRow),['3','1','1','1','1100%','00%','2','1','1','00%','1100%']);
++ assert.equal(readCells(totalRow)[1],'1');
++ assert.deepEqual(readCells(totalRow),['3','1','2','150%','150%','1','1','1','1100%','00%','2','1','1','00%','1100%']);
   selectedArea='KV4';hook=0;
   const filteredHtml=renderToStaticMarkup(React.createElement(WhDashboard));
   const filteredCot2=filteredHtml.match(/<tr><th scope="row">COT2<small>[\s\S]*?<\/tr>/)[0];
-@@ -222,6 +225,6 @@
+@@ -222,6 +227,6 @@
   selectedCot='all';
   fixture.orders=originalOrders;hook=0;
   const previewPath=process.env.WH_PREVIEW_PATH;
