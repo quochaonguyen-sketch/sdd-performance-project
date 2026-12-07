@@ -6,13 +6,13 @@ const path=require('node:path');
 const fs=require('node:fs');
 const db=new PrismaClient();
 const dayNow=()=>new Date(Date.now()+7*3600000).toISOString().slice(0,10);
-async function scan(orders){
+async function scan(orders,day){
  const root=process.env.SDD_WORKER_DIR||'C:/code/sdd-web-data';
  return new Promise((resolve,reject)=>{
-  const child=spawn(path.join(root,'.venv/Scripts/python.exe'),['-X','utf8','-m','sdd_data.onhold_recheck'],{cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
-  let out='',err='';child.stdout.on('data',b=>{out+=b.toString('utf8')});child.stderr.on('data',b=>{err+=b.toString('utf8')});
+  const child=spawn(path.join(root,'.venv/Scripts/python.exe'),['-X','utf8','-m','sdd_data.onhold_recheck','--day',day],{cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
+  let out='',err='';child.stdout.on('data',b=>{out+=b.toString('utf8')});child.stderr.on('data',b=>{const chunk=b.toString('utf8');err+=chunk;for(const line of chunk.split('\n'))if(/^OH progress: \d+\/\d+\s*$/.test(line))console.log(line.trim())});
   child.on('error',()=>reject(Error('Cannot start OH reader')));
-  const timer=setTimeout(()=>{child.kill();reject(Error('OH lookup timed out; no changes made'))},600000);
+  const timer=setTimeout(()=>{child.kill();reject(Error('OH lookup timed out; no changes made'))},1800000);
   child.on('close',code=>{clearTimeout(timer);if(code!==0)return reject(Error(err.split('\n').filter(l=>l.startsWith('OH ')).join(' ')||'OH lookup failed; no changes made'));try{resolve(JSON.parse(out))}catch{reject(Error('Invalid OH lookup response'))}});
   child.stdin.end(JSON.stringify(orders));
  });
@@ -20,11 +20,25 @@ async function scan(orders){
 (async()=>{
  const ref=new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split('.')[0],url=new URL(process.env.DATABASE_URL);
  assert.ok(url.hostname.includes(ref)||decodeURIComponent(url.username).includes(ref),'Database project mismatch');
- const day=dayNow();
- const orders=await db.$queryRawUnsafe('select order_key,order_code,rider_code,created_at,onhold_at,hour from public.onhold_daily_orders where report_date=$1::date order by order_key',day);
- assert.ok(orders.length,'No OH orders today');
+ const startedDay=dayNow(),day=process.argv.find(a=>a.startsWith('--day='))?.slice(6)||startedDay;
+ assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(day)&&new Date(day).toISOString().slice(0,10)===day);
+ assert.ok(day<=startedDay&&day>=new Date(Date.parse(startedDay)-6*86400000).toISOString().slice(0,10),'OH details retained for seven days only');
+ const order=process.argv.find(a=>a.startsWith('--order='))?.slice(8),status=process.argv.find(a=>a.startsWith('--status='))?.slice(9);
+ assert.ok(!status||['1','5'].includes(status),'Invalid status');
+ let orders=await db.$queryRawUnsafe('select order_key,order_code,rider_code,created_at,onhold_at,hour,status from public.onhold_daily_orders where report_date=$1::date order by order_key',day);
+ orders=orders.filter(r=>(!order||r.order_code===order)&&(!status||String(r.status)===status));
+ assert.ok(orders.length,'No OH orders in requested scope');
+ let archive;
+ if(day<startedDay&&process.argv.includes('--apply')){
+  const {createClient}=require('@supabase/supabase-js');
+  assert.ok(process.env.SUPABASE_ARCHIVE_URL&&process.env.SUPABASE_ARCHIVE_KEY,'Archive configuration required for historical correction');
+  assert.notEqual(new URL(process.env.SUPABASE_ARCHIVE_URL).hostname,new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname);
+  archive=createClient(process.env.SUPABASE_ARCHIVE_URL,process.env.SUPABASE_ARCHIVE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+  const probe=await archive.from('onhold_archive_days').select('report_date').eq('report_date',day).abortSignal(AbortSignal.timeout(15000));
+  assert.ok(!probe.error,'Archive must be available before correcting history');
+ }
  console.log('Checking all',orders.length,'OH orders for',day);
- const result=await scan(orders);assert.equal(result.day,day);assert.equal(dayNow(),day);assert.equal(result.checked,orders.length);
+ const result=await scan(orders,day);assert.equal(result.day,day);assert.equal(dayNow(),startedDay);assert.equal(result.checked,orders.length);
  assert.equal(result.project,ref,'Worker project mismatch');assert.equal(result.station,'4232','Worker station mismatch');
  const keys=result.remove_keys;assert.equal(new Set(keys).size,keys.length);assert.ok(keys.every(k=>orders.some(o=>o.order_key===k)));
  const updates=result.rider_updates??[];
@@ -42,7 +56,8 @@ async function scan(orders){
   await tx.$executeRawUnsafe(migration.slice(start,end));
   await tx.$executeRawUnsafe(migration.slice(end));
   const [report]=await tx.$queryRawUnsafe('select finalized_at,total_orders from public.onhold_daily_reports where report_date=$1::date for update',day);
-  assert.ok(report&&!report.finalized_at&&dayNow()===day,'Report must remain open today');
+  assert.ok(report&&dayNow()===startedDay,'Report must exist and scan must remain on same calendar day');
+  assert.ok(day<startedDay?report.finalized_at:!report.finalized_at,'Unexpected finalization state');
   const [before]=await tx.$queryRawUnsafe('select count(*)::int n from public.onhold_daily_orders where report_date=$1::date',day);
   const [pivot]=await tx.$queryRawUnsafe('select coalesce(sum(orders),0)::int n from public.onhold_daily_pivot where report_date=$1::date',day);
   assert.equal(before.n,report.total_orders);assert.equal(before.n,pivot.n,'Order details must fully cover cumulative pivot');
@@ -61,4 +76,18 @@ async function scan(orders){
   return {removed,corrected,total:check.details};
  },{timeout:60000});
  console.log('Applied OH correction:',JSON.stringify(outcome));
+ if(archive){
+  const [{payload}]=await db.$queryRawUnsafe('select public.read_onhold_pivot($1::date,$1::date) payload',day);
+  const report=payload.reports[0];
+  assert.equal(payload.cells.reduce((n,c)=>n+c.orders,0),report.total_orders);
+  const {packOHPivot,unpackOHPivot}=await import('../lib/onhold/transport.ts');
+  const published=await archive.rpc('publish_onhold_archive_day',{p_day:day,p_fetched_at:report.fetched_at,p_finalized_at:report.finalized_at,p_payload:packOHPivot(payload)}).abortSignal(AbortSignal.timeout(25000));
+  assert.ok(!published.error,'Primary corrected; archive sync failed. Rerun archive sync.');
+  const copy=await archive.from('onhold_archive_days').select('payload').eq('report_date',day).single().abortSignal(AbortSignal.timeout(15000));
+  assert.ok(!copy.error);
+  const verified=unpackOHPivot(copy.data.payload);
+  assert.equal(verified.reports[0].fetched_at,report.fetched_at);assert.equal(verified.reports[0].total_orders,report.total_orders);
+  assert.equal(verified.cells.reduce((n,c)=>n+c.orders,0),report.total_orders);
+  console.log('Archive corrected and verified:',day,report.total_orders);
+ }
 })().catch(e=>{if(e.verification)console.log('Repair verified and rolled back:',JSON.stringify(e.verification));else{console.error(e.message);process.exitCode=1}}).finally(()=>db.$disconnect());
