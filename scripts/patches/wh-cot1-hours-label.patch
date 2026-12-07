@@ -1,0 +1,22 @@
+--- a/lib/wh/model.ts
++++ b/lib/wh/model.ts
+@@ -76,7 +76,7 @@
+ export type WhHandoverCounts = { total: number; received: number; delivered: number; ontime: number; late: number; riders?: number };
+ export type WhHandoverWindow = { label: string; areas: Record<string, WhHandoverCounts>; riders?: number };
+ export const WH_HANDOVER_SHIFTS = [
+-  { name: "COT1", label: "COT1", hours: "00:00–13:00 · 18:00–24:00", start: 6 },
++  { name: "COT1", label: "COT1", hours: "18:00 hôm trước → 13:00 hôm nay", start: 6 },
+   { name: "COT2", label: "COT2", hours: "13:00–18:00", start: 13 },
+ ] as const;
+ export const emptyHandoverCounts = (): WhHandoverCounts => ({ total: 0, received: 0, delivered: 0, ontime: 0, late: 0 });
+--- a/scripts/verify-wh-tracking.cjs
++++ b/scripts/verify-wh-tracking.cjs
+@@ -162,7 +162,7 @@
+  assert.ok(html.includes('class="orderCotCell"'));
+  assert.ok(html.includes('Tổng đơn bàn giao cả kỳ') && html.includes('aria-label="Tỷ lệ giao thành công"'));
+  const handoverSummary=html.match(/<table class="overviewTable">[\s\S]*?<\/table>/)[0];
+- for(const text of ['COT1','COT2','Total','Received','Delivered','On-time','Late','00:00–13:00','13:00–18:00'])assert.ok(handoverSummary.includes(text),text);
++ for(const text of ['COT1','COT2','Total','Received','Delivered','On-time','Late','18:00 hôm trước → 13:00 hôm nay','13:00–18:00'])assert.ok(handoverSummary.includes(text),text);
+  assert.equal((handoverSummary.match(/scope="row"/g)??[]).length,2);
+  const cot1Summary=handoverSummary.match(/<tr><th scope="row">COT1<small>[\s\S]*?<\/tr>/)[0];
+  const cot2Summary=handoverSummary.match(/<tr><th scope="row">COT2<small>[\s\S]*?<\/tr>/)[0];

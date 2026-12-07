@@ -5,3 +5,5 @@ The WH/iPhone area report displays a highlighted COT1 + COT2 group with Total or
 `scripts/patches/wh-cot-order-totals.patch` is the narrow production-source delta for the newer WH dashboard, CSS and existing render verification. Apply after the previous WH reconciliation source changes. The patch is intentionally scoped to preserve the production API, source mapping and historical repairs.
 
 Validation: existing WH route/component fixture checks pass, including all-area and single-area totals, footer values and a rider present in both COT shifts counted once in the combined total. The Cloudflare build includes TypeScript validation. Desktop and 375px mobile fixture screenshots were inspected; wide tables stay inside their own scroll container and mobile page width stays at 375px.
+
+The follow-up `scripts/patches/wh-cot1-hours-label.patch` changes the shared COT1 display hours to “18:00 hôm trước → 13:00 hôm nay” in the overview, area table and COT selector. Apply after the combined totals patch. This is a wording change; date assignment and aggregation continue using the existing report cohort. The existing component verification checks the updated wording.
