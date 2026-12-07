@@ -1,0 +1,220 @@
+--- a/lib/wh/model.ts
++++ b/lib/wh/model.ts
+@@ -1,7 +1,7 @@
+ export const WH_SOC_RETURNED = "return_SOC_Returned";
+ export const WH_SOC_RETURNED_LABEL = "Đã hoàn (SOC)";
+ export type WhStatus="Created"|"LMhub_received"|"Delivering"|"Delivered"|"Onhold"|"SOC_pendingReceive"|typeof WH_SOC_RETURNED;
+-export type WhOrder={shipment_id:string;tracking_number:string;raw_status:WhStatus;area:string;district:string;ward:string;zone:string;driver_id:string;driver_name:string;attempt:number|null;onhold_reason:string;created_at:string|null;received_at:string|null;delivering_at:string|null;delivered_at:string|null;onhold_at:string|null;soc_pending_at:string|null};
++export type WhOrder={shipment_id:string;tracking_number:string;raw_status:WhStatus;area:string;district:string;ward:string;zone:string;driver_id:string;driver_name:string;attempt:number|null;onhold_reason:string;created_at:string|null;received_at:string|null;delivering_at:string|null;delivered_at:string|null;onhold_at:string|null;soc_pending_at:string|null;soc_received_at?:string|null};
+ export type DateFilterMode = "day" | "week" | "range" | "month";
+ export type WhDailySummary = {
+   date: string;
+@@ -61,7 +61,7 @@
+  if(isWhReturned(r))return {state:"N/A",minutes:null};
+  if(!riderOrder(r))return {state:"Pending",minutes:null};
+  if(kind==="wh"){
+-  const result=elapsed(r.created_at,r.soc_pending_at,60);
++  const result=elapsed(r.created_at,whHandoverTimestamp(r),60);
+   // The Sheet WH column compares ROUND(minutes), while 4H/SDD compare exact durations.
+   return result.minutes===null?result:{...result,state:result.minutes<=60?"On time":"Late"};
+  }
+@@ -91,7 +91,7 @@
+   return { date, shift: WH_HANDOVER_SHIFTS[hour >= WH_HANDOVER_SHIFTS[1].start && hour < 18 ? 1 : 0] };
+ }
+ 
+-export const whReportDate = (order: WhOrder) => vnDay(order.soc_pending_at);
++export const whReportDate = (order: WhOrder) => vnDay(whHandoverTimestamp(order));
+ 
+ type WhVolumeByArea = Record<string, { total: number; delivered: number }>;
+ export type WhDailyTrend = { date: string; areas: WhVolumeByArea };
+@@ -133,14 +133,14 @@
+ 
+ export function whHourlyTrend(orders: readonly WhOrder[]): WhHourlyTrend[] {
+   const riders = new Map<WhHourlyVolume, Set<string>>();
+-  const firstHour = WH_HANDOVER_SHIFTS[0].start;
++  const firstHour = 6;
+   const hours: WhHourlyTrend[] = Array.from({ length: 18 - firstHour }, (_, index) => ({
+     hour: firstHour + index, areas: {},
+   }));
+   for (const order of orders) {
+-    const timestamp = Date.parse(order.soc_pending_at ?? "");
++    const timestamp = Date.parse(whHandoverTimestamp(order) ?? "");
+     const hour = new Date(timestamp + 7 * 3600000).getUTCHours();
+-    const window = hours[hour - firstHour];
++    const window = hours[(hour < 6 || hour >= 18 ? 6 : hour) - firstHour];
+     if (!window) continue;
+     const area = AREAS.includes(order.area) ? order.area : "UNRESOLVED";
+     const volume = window.areas[area] ??= { total: 0, delivered: 0, ontime: 0, late: 0, riderIds: [] };
+@@ -179,14 +179,14 @@
+ };
+ 
+ function handoverDeliverySla(order: WhOrder): Pick<WhHandoverOrder, "minutes" | "sla"> {
+-  const duration = (Date.parse(order.delivered_at ?? "") - Date.parse(order.soc_pending_at ?? "")) / 60000;
++  const duration = (Date.parse(order.delivered_at ?? "") - Date.parse(whHandoverTimestamp(order) ?? "")) / 60000;
+   const minutes = order.raw_status === "Delivered" && Number.isFinite(duration) && duration >= 0 ? duration : null;
+   return { minutes, sla: minutes === null ? null : minutes > SDD_SLA_MINUTES ? "Late" : "On-time" };
+ }
+ 
+ export function* handoverOrders(orders: Iterable<WhOrder>): IterableIterator<WhHandoverOrder> {
+   for (const order of orders) {
+-    const slot = whHandoverSlot(order.soc_pending_at);
++    const slot = whHandoverSlot(whHandoverTimestamp(order));
+     if (!slot) continue;
+ 
+     yield {
+@@ -235,7 +235,7 @@
+   if (!r.created_at) return null;
+   return Math.floor((Date.parse(r.created_at) + 4 * 3600000 - now) / 60000);
+  }
+- const start = r.soc_pending_at || r.created_at;
++ const start = whHandoverTimestamp(r) || r.created_at;
+  if (!start) return null;
+  return Math.floor((Date.parse(start) + 3 * 3600000 - now) / 60000);
+ }
+@@ -290,14 +290,14 @@
+ }
+ export function isNearLate(r:WhOrder,now:number,thresholdMinutes=60):boolean{
+  if(isFinalWhOrder(r))return false;
+- const start = r.soc_pending_at || r.created_at;
++ const start = whHandoverTimestamp(r) || r.created_at;
+  if(!start)return false;
+  const rem = Math.floor((Date.parse(start)+3*3600000-now)/60000);
+  return rem>0&&rem<=thresholdMinutes;
+ }
+ export function isOverdue(r:WhOrder,now:number):boolean{
+  if(isFinalWhOrder(r))return false;
+- const start = r.soc_pending_at || r.created_at;
++ const start = whHandoverTimestamp(r) || r.created_at;
+  if(!start)return false;
+  const rem = Math.floor((Date.parse(start)+3*3600000-now)/60000);
+  return rem<=0;
+@@ -469,3 +469,8 @@
+   if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+   return dateStr;
+ }
++
++export function whHandoverTimestamp(order: Pick<WhOrder, "soc_pending_at" | "soc_received_at">): string | null {
++  if (Number.isFinite(Date.parse(order.soc_pending_at ?? ""))) return order.soc_pending_at;
++  return Number.isFinite(Date.parse(order.soc_received_at ?? "")) ? order.soc_received_at ?? null : null;
++}
+--- a/lib/wh/export.ts
++++ b/lib/wh/export.ts
+@@ -1,5 +1,5 @@
+ import * as XLSX from "xlsx";
+-import { areaName, sla, whHandoverSlot, type WhHandoverOrder, type WhHandoverShift, type WhOrder } from "./model.ts";
++import { areaName, sla, whHandoverTimestamp, whHandoverSlot, type WhHandoverOrder, type WhHandoverShift, type WhOrder } from "./model.ts";
+ 
+ const timestampFormat = "dd/mm/yyyy hh:mm";
+ 
+@@ -19,13 +19,13 @@
+     "Created", "SOC Received", "Delivering", "Delivered", "Onhold", "SOC bàn giao", "4H", "WH", "SDD", "COT", "Ngày COT",
+   ];
+   const rows = orders.map((order) => {
+-    const slot = whHandoverSlot(order.soc_pending_at);
++    const slot = whHandoverSlot(whHandoverTimestamp(order));
+     return [
+       order.shipment_id, order.tracking_number, areaName(order.area), order.district, order.ward,
+       order.driver_name, order.driver_id, order.raw_status, order.attempt,
+       ...[order.created_at, order.received_at, order.delivering_at, order.delivered_at, order.onhold_at]
+         .map((value) => dateCell(vietnamExcelTimestamp(value))),
+-      dateCell(vietnamExcelTimestamp(order.soc_pending_at), "mm/dd/yyyy hh:mm"),
++      dateCell(vietnamExcelTimestamp(whHandoverTimestamp(order)), "mm/dd/yyyy hh:mm"),
+       sla(order, "4h").state, sla(order, "wh").state, sla(order, "sdd").state,
+       slot?.shift.name ?? "Không có COT",
+       dateCell(slot ? vietnamExcelTimestamp(`${slot.date}T00:00:00+07:00`) : null, "dd/mm/yyyy"),
+@@ -57,7 +57,7 @@
+     XLSX.utils.sheet_add_aoa(sheet, [[
+       entry.shift, dateCell(vietnamExcelTimestamp(`${entry.date}T00:00:00+07:00`), "dd/mm/yyyy"),
+       order.shipment_id, order.tracking_number, areaName(entry.area), order.district, order.ward,
+-      order.driver_name, order.driver_id, order.raw_status, dateCell(vietnamExcelTimestamp(order.soc_pending_at)),
++      order.driver_name, order.driver_id, order.raw_status, dateCell(vietnamExcelTimestamp(whHandoverTimestamp(order))),
+       dateCell(vietnamExcelTimestamp(order.received_at)), dateCell(vietnamExcelTimestamp(order.delivered_at)),
+       entry.received ? 1 : 0, entry.delivered ? 1 : 0, entry.sla, entry.minutes,
+     ]], { origin: -1 });
+--- a/components/wh/wh-dashboard.tsx
++++ b/components/wh/wh-dashboard.tsx
+@@ -46,6 +46,7 @@
+   toYmd,
+   vnDay,
+   whHandoverSlot,
++  whHandoverTimestamp,
+   whReportDate,
+   type DateFilterMode,
+   type Sla,
+@@ -154,7 +155,7 @@
+   const effNow = getOrderEffectiveNow(r, now, snapshotAt);
+   const sddSla = sla(r, "sdd");
+   const fourHour = sla(r, "4h");
+-  const handover = whHandoverSlot(r.soc_pending_at);
++  const handover = whHandoverSlot(whHandoverTimestamp(r));
+   const cot = handover?.shift;
+   const left = remaining(r, effNow, "4h");
+   const leftSdd = remaining(r, effNow, "sdd");
+@@ -287,7 +288,7 @@
+             {(
+               [
+                 ["Tạo đơn", r.created_at],
+-                ["SOC bàn giao", r.soc_pending_at],
++                ["SOC bàn giao", whHandoverTimestamp(r)],
+                 ["Received", r.received_at],
+                 ["Xuất giao", r.delivering_at],
+                 ["Delivered", r.delivered_at],
+@@ -524,7 +525,7 @@
+   );
+ 
+   const orderScope = useMemo(() => scope.filter(order => {
+-    const slot = whHandoverSlot(order.soc_pending_at);
++    const slot = whHandoverSlot(whHandoverTimestamp(order));
+     return slot && (orderCot === "all" || slot.shift.name === orderCot);
+   }), [scope, orderCot]);
+ 
+--- a/components/wh/wh-daily-trend.tsx
++++ b/components/wh/wh-daily-trend.tsx
+@@ -79,7 +79,7 @@
+         <header className={shell.header}>
+           <div className={shell.titleCopy}>
+             <Dialog.Title>Báo cáo iPhone theo khung giờ</Dialog.Title>
+-            <Dialog.Description>06:00–18:00 · SLA giao 3 giờ</Dialog.Description>
++            <Dialog.Description>06:00–18:00 · Giờ đêm gộp vào 06:00–07:00 · SLA giao 3 giờ</Dialog.Description>
+           </div>
+           <Dialog.Close asChild><button type="button" aria-label="Đóng báo cáo theo khung giờ"><X size={20} aria-hidden="true" /></button></Dialog.Close>
+         </header>
+@@ -120,7 +120,7 @@
+     note={`${dateRange} · ${from === to ? "Chia theo giờ" : "Cộng các ngày theo giờ"} SOC bàn giao (giờ Việt Nam).`}>
+     <div className={styles.tableScroll} role="region" aria-label="Bảng tiến độ iPhone theo giờ" tabIndex={0}>
+       <table className={styles.hourlyTable}>
+-        <caption className="sr-only">Số liệu iPhone theo khung giờ từ 06:00 đến 18:00</caption>
++        <caption className="sr-only">Số liệu iPhone theo khung giờ từ 06:00 đến 18:00, giờ đêm gộp vào 06:00–07:00</caption>
+         <thead><tr>
+           <th scope="col">Khung giờ</th><th scope="col">Đơn bàn giao</th><th scope="col">Tổng rider</th>
+           <th scope="col">Đã giao</th><th scope="col">On-time</th><th scope="col">% On-time</th>
+--- a/tests/wh-sort.test.ts
++++ b/tests/wh-sort.test.ts
+@@ -173,7 +173,7 @@
+   assert.deepEqual(range.get(today), []);
+ });
+ 
+-test("hourly iPhone volume uses 12 Vietnam-time handover buckets across the selected days", () => {
++test("hourly iPhone volume covers the whole day in 12 Vietnam-time buckets with night handovers folded into 06–07 across the selected days", () => {
+   const order = (id: string, stamp: string | null, status: WhOrder["raw_status"] = "Delivering", area = "KV1") =>
+     makeOrder(id, status, { soc_pending_at: stamp, received_at: stamp, area });
+   const first = { ...order("first", "2026-11-06T00:15:00Z", "Delivered"),
+@@ -192,15 +192,15 @@
+     { report_date: "2026-11-05", orders: [{ ...first, raw_status: "Delivering" }] },
+   ], "2026-11-06", "2026-11-07");
+   const hours = whHourlyTrend([...days.values()].flat());
+-  assert.deepEqual(hours.map(row => row.hour), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
++  assert.deepEqual(hours.map(row => row.hour), Array.from({ length: 12 }, (_, i) => i + 6));
+   assert.deepEqual(hours[0].areas, {
+     KV2: { total: 1, delivered: 0, ontime: 0, late: 0, riderIds: ['D1'] },
+-    KV1: { total: 1, delivered: 1, ontime: 1, late: 0, riderIds: ['D1'] },
++    KV1: { total: 3, delivered: 2, ontime: 1, late: 0, riderIds: ['D1'] },
+   });
+   assert.deepEqual(hours[1].areas, {});
+   assert.deepEqual(hours[7].areas, { UNRESOLVED: { total: 3, delivered: 3, ontime: 0, late: 1, riderIds: ['D1'] } });
+   assert.deepEqual(hours[11].areas, { KV1: { total: 1, delivered: 0, ontime: 0, late: 0, riderIds: ['D1'] } });
+-  assert.equal(hours.flatMap(row => Object.values(row.areas)).reduce((sum, row) => sum + row.total, 0), 6);
++  assert.equal(hours.flatMap(row => Object.values(row.areas)).reduce((sum, row) => sum + row.total, 0), 8);
+ });
+ 
+ test('rider totals deduplicate IDs across names, areas, hours and days and exclude unassigned IDs', () => {

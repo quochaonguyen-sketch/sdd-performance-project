@@ -51,12 +51,12 @@ begin
   or (r->>'attempt' is not null and r->>'attempt'!~'^[0-9]{1,6}$')
   or (r->>'delivered_at' is not null and ((r->>'delivered_at')::timestamptz at time zone 'Asia/Ho_Chi_Minh')::date<>day)
   or (r->>'raw_status'='Delivered' and r->>'delivered_at' is null)
-  or exists(select 1 from jsonb_object_keys(r) k where k not in ('shipment_id','tracking_number','raw_status','area','district','ward','zone','driver_id','driver_name','attempt','onhold_reason','created_at','received_at','delivering_at','delivered_at','onhold_at','soc_pending_at')))
+  or exists(select 1 from jsonb_object_keys(r) k where k not in ('shipment_id','tracking_number','raw_status','area','district','ward','zone','driver_id','driver_name','attempt','onhold_reason','created_at','received_at','delivering_at','delivered_at','onhold_at','soc_pending_at','soc_received_at')))
  or (select count(distinct r->>'shipment_id') from jsonb_array_elements(p_rows) r)<>jsonb_array_length(p_rows)
  then raise exception 'Invalid or duplicate WH order'; end if;
  -- Reject invalid timestamp strings before they reach the dashboard, including optional fields.
  perform (r->>k)::timestamptz from jsonb_array_elements(p_rows) r
- cross join unnest(array['created_at','received_at','delivering_at','delivered_at','onhold_at','soc_pending_at']) k
+ cross join unnest(array['created_at','received_at','delivering_at','delivered_at','onhold_at','soc_pending_at','soc_received_at']) k
  where r->>k is not null;
  insert into public.wh_tracking_snapshots(station_id,report_date,snapshot_at,job_id,orders) values(p_station,day,p_at,p_job,p_rows)
  on conflict(station_id,report_date) do update set snapshot_at=excluded.snapshot_at,job_id=excluded.job_id,orders=excluded.orders

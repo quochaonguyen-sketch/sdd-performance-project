@@ -1,0 +1,15 @@
+# WH hourly reconciliation
+
+The hourly report uses the same complete handover cohort as the period/COT summary. It shows twelve rows from 06:00–07:00 through 17:00–18:00. Handovers from 18:00 through 05:59:59 are counted in 06:00–07:00. This changes only the hourly bucket: preserve the actual timestamp, Vietnam calendar date, COT assignment and elapsed SLA. Count distinct rider IDs across the whole cohort, never sum hourly rider counts.
+
+Use a valid `soc_pending_at` first; otherwise use the optional `soc_received_at`. The latter comes only from tracking status 8 (SOC_received). `received_at` is a separate hub receipt and must not supply this fallback. The same helper serves report dates, COT, hourly totals, SLA, detail displays and exports. Missing both timestamps remains unknown.
+
+The live source has WH features newer than this workspace's base. The narrow source diff is retained in `scripts/patches/wh-hourly-reconciliation.patch`; apply it to the production baseline with `git apply --ignore-space-change`, or run `node scripts/apply-wh-hourly-reconciliation.cjs <production-source-directory>`. This keeps existing WH terminal, iPhone rider and archive functionality. `node scripts/verify-wh-hourly-reconciliation.cjs <production-source-directory>` covers the 270/263 regression, night boundaries, COT/area reconciliation, distinct riders and the SOC timestamp fallback.
+
+Run migrations `20261207063000_wh_soc_received_fallback.sql` and `20261207064500_wh_preserve_soc_received.sql` to allow and retain the verified optional timestamp. They edit only the installed publisher field list and preservation logic, keeping its other guards. The second migration prevents an older producer from erasing an existing verified receipt for the same shipment/day.
+
+Worker source `sdd-web-data` commit `3cfc783` stores SOC received separately from SOC pending. Source rollout still requires the source machine to pull and start the updated worker; this web deployment does not restart that machine.
+
+The existing snapshot enrichment used `node scripts/wh-soc-received-backfill.cjs <new-backup-directory> --apply`. It backs up primary snapshots, full archive snapshots and publisher definitions, uses bounded tracking requests, and changes only verified `soc_received_at` fields. API errors or missing events remain blank. The 07 December run is stored at `C:/code/sdd-wh-soc-received-20261207-retry`: 158 shipments checked, 150 verified SOC receipts found; 6 had no receipt event and 2 reads failed. It enriched 148 primary order occurrences and 51 archived occurrences. All other primary order fields were verified exactly unchanged.
+
+Release `e6ac5b27-8e0c-4a1d-834b-07254d6bc883` serves this change. Production-source TypeScript/Cloudflare build, 17 WH model/export tests, 60 worker tests and the reconciliation fixture passed. Primary cohort checks for 01–06 and 01–07 December reconcile hourly order, delivery, on-time, late and distinct rider totals with their period/COT cohort. Live period totals can differ from the earlier screenshot after new observations and verified fallback milestones are included.
