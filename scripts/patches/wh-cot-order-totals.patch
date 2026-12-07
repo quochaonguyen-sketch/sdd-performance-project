@@ -1,20 +1,11 @@
 --- a/components/wh/wh-dashboard.tsx
 +++ b/components/wh/wh-dashboard.tsx
-@@ -57,6 +57,7 @@
-   type WhSortOption,
- } from "@/lib/wh/model";
- import styles from "./wh.module.css";
-+import { WhCotOrderTotals } from "./wh-cot-order-totals";
- import { WhDateRangePicker } from "./wh-date-picker";
- import { WhSeatalkReport } from "./wh-seatalk-report";
- import { WhDailyTrendChart, WhHourlyTrendDialog } from "./wh-daily-trend";
-@@ -908,16 +909,18 @@
+@@ -908,16 +908,17 @@
                </button>
              </div>
            </header>
 -          {handover ? (
 +          {handover ? <>
-+            <WhCotOrderTotals windows={handover.windows} />
              <div className={styles.panel}>
                <div className={styles.scroll} role="region" aria-label="So sánh COT1 và COT2 theo khu vực" tabIndex={0}>
                  <table className={styles.handoverTable}>
@@ -29,7 +20,7 @@
                        {handover.windows.map(window => (
                          <th key={window.label} scope="colgroup" colSpan={areaHandoverMetrics.length} className={styles.handoverGroup}>
                            {window.name}<small>{window.hours}</small>
-@@ -943,6 +946,7 @@
+@@ -943,6 +944,7 @@
                              {label}
                            </span>
                          </th>
@@ -37,7 +28,7 @@
                          {handover.windows.map(window => (
                            <Fragment key={window.label}>
                              {areaHandoverMetrics.map(({ key: metric }, index) => (
-@@ -955,10 +959,19 @@
+@@ -955,10 +957,19 @@
                        </tr>
                      ))}
                    </tbody>
@@ -71,7 +62,7 @@
 +.handoverTable tfoot .handoverCombined { background: var(--color-accent-soft); }
 --- a/scripts/verify-wh-tracking.cjs
 +++ b/scripts/verify-wh-tracking.cjs
-@@ -171,18 +171,24 @@
+@@ -171,14 +171,17 @@
   assert.deepEqual(readCells(cot2Summary),['2','1','2','1','00%','1100%']);
   const handoverTable=html.match(/<table class="handoverTable">[\s\S]*?<\/table>/)[0];
   assert.equal((handoverTable.match(/scope="colgroup"/g)??[]).length,2);
@@ -87,24 +78,17 @@
 - assert.ok(!handoverTable.includes('>Tổng<'));
 + assert.deepEqual([readCells(kv5Handover)[2],readCells(kv5Handover)[7]],['0','1']);
 + assert.ok(handoverTable.includes('COT1 + COT2'));
++ assert.ok(!html.includes('data-cot-total'));
 + const totalRow=handoverTable.match(/<tfoot><tr>[\s\S]*?<\/tr><\/tfoot>/)[0];
 + assert.deepEqual(readCells(totalRow),['3','1','1','1','1100%','00%','2','1','1','00%','1100%']);
-+ assert.match(html,/<dt>Tổng đơn COT1 \+ COT2<\/dt><dd>3<small>đơn<\/small><\/dd>/);
-+ assert.match(html,/<dt>Tổng đơn COT1<\/dt><dd>1<small>đơn<\/small><\/dd>/);
-+ assert.match(html,/<dt>Tổng đơn COT2<\/dt><dd>2<small>đơn<\/small><\/dd>/);
   selectedArea='KV4';hook=0;
   const filteredHtml=renderToStaticMarkup(React.createElement(WhDashboard));
   const filteredCot2=filteredHtml.match(/<tr><th scope="row">COT2<small>[\s\S]*?<\/tr>/)[0];
-  assert.match(filteredCot2, /<td[^>]*>0<\/td><td[^>]*>0<\/td>/);
-+ assert.match(filteredHtml,/<dt>Tổng đơn COT1 \+ COT2<\/dt><dd>1<small>đơn<\/small><\/dd>/);
-  selectedArea='all';
-  assert.ok(html.includes('role="')===false||!html.includes('role="alert"'));
-  const originalOrders=fixture.orders;
-@@ -222,6 +228,6 @@
+@@ -222,6 +225,6 @@
   selectedCot='all';
   fixture.orders=originalOrders;hook=0;
   const previewPath=process.env.WH_PREVIEW_PATH;
 - if(previewPath){const css=fs.readFileSync('components/wh/wh.module.css','utf8')+fs.readFileSync('components/wh/wh-daily-trend.module.css','utf8');fs.writeFileSync(previewPath,`<!doctype html><html lang="vi"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WH fixture preview</title><style>:root{--color-ink:#1e344d;--color-ink-2:#52677d;--color-paper:#fff;--color-paper-2:#f5f8fb;--color-rule:#dce5ed;--color-accent:#315e91}*{box-sizing:border-box}body{font:14px Arial;margin:24px;background:#f5f7fa}h1,h2,p{margin-top:0}a{color:inherit}${css}</style><p>DỮ LIỆU MẪU · kiểm tra giao diện WH</p>${html}${chart('all')}</html>`);}
-+ if(previewPath){const css=fs.readFileSync('tokens.css','utf8')+fs.readFileSync('components/wh/wh.module.css','utf8')+fs.readFileSync('components/wh/wh-daily-trend.module.css','utf8')+fs.readFileSync('components/wh/wh-cot-order-totals.module.css','utf8');fs.writeFileSync(previewPath,`<!doctype html><html lang="vi"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WH fixture preview</title><style>:root{--color-ink:#1e344d;--color-ink-2:#52677d;--color-paper:#fff;--color-paper-2:#f5f8fb;--color-rule:#dce5ed;--color-accent:#315e91}*{box-sizing:border-box}body{font:14px Arial;margin:24px;background:#f5f7fa}h1,h2,p{margin-top:0}a{color:inherit}${css}</style><p>DỮ LIỆU MẪU · kiểm tra giao diện WH</p>${html}${chart('all')}</html>`);}
++ if(previewPath){const css=fs.readFileSync('tokens.css','utf8')+fs.readFileSync('components/wh/wh.module.css','utf8')+fs.readFileSync('components/wh/wh-daily-trend.module.css','utf8');fs.writeFileSync(previewPath,`<!doctype html><html lang="vi"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WH fixture preview</title><style>:root{--color-ink:#1e344d;--color-ink-2:#52677d;--color-paper:#fff;--color-paper-2:#f5f8fb;--color-rule:#dce5ed;--color-accent:#315e91}*{box-sizing:border-box}body{font:14px Arial;margin:24px;background:#f5f7fa}h1,h2,p{margin-top:0}a{color:inherit}${css}</style><p>DỮ LIỆU MẪU · kiểm tra giao diện WH</p>${html}${chart('all')}</html>`);}
   console.log('WH: SLA boundaries, Sheet counts, auth/permissions, queue API and actual component rendering passed.');
  })().catch(e=>{console.error(e);process.exitCode=1;});
