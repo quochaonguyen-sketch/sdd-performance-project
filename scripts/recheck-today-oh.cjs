@@ -25,7 +25,8 @@ async function scan(orders,day){
  assert.ok(day<=startedDay&&day>=new Date(Date.parse(startedDay)-6*86400000).toISOString().slice(0,10),'OH details retained for seven days only');
  const order=process.argv.find(a=>a.startsWith('--order='))?.slice(8),status=process.argv.find(a=>a.startsWith('--status='))?.slice(9);
  assert.ok(!status||['1','5'].includes(status),'Invalid status');
- let orders=await db.$queryRawUnsafe('select order_key,order_code,rider_code,created_at,onhold_at,hour,status from public.onhold_daily_orders where report_date=$1::date order by order_key',day);
+ const outsideRoster=process.argv.includes('--outside-roster');
+ let orders=await db.$queryRawUnsafe("select order_key,order_code,rider_code,created_at,onhold_at,hour,status from public.onhold_daily_orders o where report_date=$1::date and (not $2::boolean or not exists(select 1 from public.riders r where r.rider_code=o.rider_code and r.kv in ('KV1','KV2','KV3','KV4','KV5'))) order by order_key",day,outsideRoster);
  orders=orders.filter(r=>(!order||r.order_code===order)&&(!status||String(r.status)===status));
  assert.ok(orders.length,'No OH orders in requested scope');
  let archive;

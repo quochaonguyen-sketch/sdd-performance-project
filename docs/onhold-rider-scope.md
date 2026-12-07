@@ -12,4 +12,8 @@ Kiểm thử worker: `tests.test_onhold_daily`, `tests.test_onhold_recheck`, `te
 
 Với dòng cũ có `hour=-1` và không lưu `onhold_at`, công cụ chỉ dùng thời điểm OH mới nhất từ SPX nếu thời điểm đó thuộc ngày trước và không sau snapshot. Sau đó vẫn phải khớp đúng sự kiện OH. Rider của sự kiện thuộc SDD thì sửa lại ID/tên đang gán sai trong chi tiết và pivot, thay vì xóa đơn hợp lệ. Thiếu căn cứ thì giữ và báo chưa xác minh.
 
+`--outside-roster` chỉ thu hẹp tập tra cứu vào những dòng đang lưu ID ngoài danh sách rider KV1–KV5; đây không phải điều kiện xóa. Mỗi dòng vẫn phải được kiểm tra hub tại snapshot và ID rider của đúng sự kiện OH. Có thể kết hợp `--status=5` để rà nhóm OH chưa được xử lý trong lượt Received.
+
+Nếu station hiện tại nhận đơn sau snapshot, công cụ vẫn tra đúng sự kiện OH. Rider SDD được sửa lại ID nếu cần. Với rider ngoài SDD, công cụ đọc thêm tracking và chỉ xác nhận station từ sự kiện nhận vật lý cuối cùng không sau snapshot. Sự kiện có station nhưng loại không rõ, hoặc các station xung đột cùng thời điểm, không đủ căn cứ xóa. Các lượt tracking chỉ đọc; không ghi payload SPX xuống đĩa.
+
 Worker có capability `oh1` trong heartbeat mới xác nhận daemon đã khởi động bằng bản phát hành này; `r1` không chứng minh mã con đã cập nhật. Push GitHub không tự triển khai lên máy worker. Trên máy chạy nguồn phải pull `main` rồi khởi động lại worker khi tác vụ rảnh; kiểm tra heartbeat chứa `oh1` và kết quả quét thực tế. Không đổi lịch tự động hoặc tắt nguồn trong quá trình rà soát.
