@@ -1,0 +1,83 @@
+--- a/components/wh/wh-daily-trend.tsx
++++ b/components/wh/wh-daily-trend.tsx
+@@ -14,7 +14,7 @@
+ function volumeInterval(peak: number) {
+   const quarter = Math.max(1, Math.ceil(peak / 4));
+   const magnitude = 10 ** Math.floor(Math.log10(quarter));
+-  return ([1, 2, 5, 10].find(value => value * magnitude >= quarter) ?? 10) * magnitude;
++  return Math.ceil(quarter / magnitude) * magnitude;
+ }
+
+ function shortDate(date: string) {
+@@ -166,7 +166,7 @@
+     if (left < scroll.scrollLeft) scroll.scrollLeft = left;
+     else if (right > scroll.scrollLeft + scroll.clientWidth) scroll.scrollLeft = right - scroll.clientWidth;
+   }, [firstKey, lastKey]);
+-  const minWidth = Math.min(1800, span * 48);
++  const minWidth = Math.max(240, span * 48);
+   const points = entries.map(point => ({
+     ...point, x: (point.index + 0.5) / span * 100,
+   }));
+@@ -251,6 +251,7 @@
+                   onClick={() => setSelectedKey(point.key)}
+                 >
+                   <span className={styles.bar} aria-hidden="true" />
++                  <span className={styles.barLabel} aria-hidden="true">{number.format(point.total)}</span>
+                   {series.map(({ label, tone }, index) => {
+                     const value = point.rates[index];
+                     return value === null ? null : <span key={label} className={styles.dot} data-tone={tone}
+--- a/components/wh/wh-daily-trend.module.css
++++ b/components/wh/wh-daily-trend.module.css
+@@ -1,5 +1,5 @@
+ .panel {
+-  --plot-height: clamp(176px, 28vw, 256px);
++  --plot-height: clamp(140px, 16vw, 180px);
+   --axis-heading: 34px;
+   --volume-color: color-mix(in srgb, var(--color-accent) 32%, var(--color-paper));
+   min-width: 0;
+@@ -290,6 +290,23 @@
+   background: color-mix(in srgb, var(--color-accent) 73%, var(--color-paper));
+ }
+
++.barLabel {
++  position: absolute;
++  z-index: 3;
++  left: 50%;
++  bottom: calc(var(--volume-height) + 4px);
++  padding: 1px 3px;
++  border-radius: 3px;
++  background: var(--color-paper);
++  color: var(--color-ink);
++  font-size: 11px;
++  font-weight: 700;
++  line-height: 1.2;
++  white-space: nowrap;
++  transform: translateX(-50%);
++  pointer-events: none;
++}
++
+ .dot {
+   z-index: 2;
+   width: 7px;
+--- a/scripts/verify-wh-tracking.cjs
++++ b/scripts/verify-wh-tracking.cjs
+@@ -127,7 +127,18 @@
+  selectedStatus='all';
+  assert.match(rangeHtml,/aria-haspopup="dialog"[^>]*>[\s\S]*?Báo cáo theo khung giờ<\/button>/);
+  assert.ok(!rangeHtml.includes('class="hourlyTable"'));
+- const {WhHourlyTrendChart}=require('../components/wh/wh-daily-trend.tsx');
++ const {WhHourlyTrendChart,WhDailyTrendChart}=require('../components/wh/wh-daily-trend.tsx');
++ const dailyChartDays=[
++   {date:'2026-12-01',areas:{KV4:{total:190,delivered:180},KV5:{total:87,delivered:80}}},
++   {date:'2026-12-02',areas:{KV4:{total:0,delivered:0}}},
++ ];
++ const dailyChart=renderToStaticMarkup(React.createElement(WhDailyTrendChart,{days:dailyChartDays,area:'all'}));
++ assert.match(dailyChart,/<div class="axisTicks"><span>280<\/span><span>210<\/span><span>140<\/span><span>70<\/span><span>0<\/span>/);
++ assert.match(dailyChart,/<span class="barLabel" aria-hidden="true">277<\/span>/);
++ assert.match(dailyChart,/<span class="barLabel" aria-hidden="true">0<\/span>/);
++ const areaDailyChart=renderToStaticMarkup(React.createElement(WhDailyTrendChart,{days:dailyChartDays,area:'KV4'}));
++ assert.match(areaDailyChart,/<div class="axisTicks"><span>200<\/span>/);
++ assert.match(areaDailyChart,/<span class="barLabel" aria-hidden="true">190<\/span>/);
+  const chart=area=>renderToStaticMarkup(React.createElement(WhHourlyTrendChart,{hours:rangeData.hourlyTrend,area,from:rangeData.from,to:rangeData.to}));
+  const hourlyTable=chart('all').match(/<table class="hourlyTable">[\s\S]*?<\/table>/)[0];
+  assert.equal((hourlyTable.split('<tfoot>')[0].match(/scope="row"/g)??[]).length,12);
