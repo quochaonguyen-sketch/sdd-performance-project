@@ -2,7 +2,7 @@
 +++ b/components/wh/wh-dashboard.tsx
 @@ -99,6 +99,20 @@
  ] as const;
- 
+
  const areaHandoverMetrics = handoverMetrics.filter(metric => metric.key !== "received");
 +const combinedHandoverMetrics = areaHandoverMetrics.map(metric => ({ ...metric, label: metric.key === "total" ? "Tổng đơn" : metric.label }));
 +
@@ -18,7 +18,7 @@
 +  return { ...total, riders };
 +}
 +
- 
+
  function HandoverValue({ stats, metric }: { stats: WhHandoverCounts; metric: keyof WhHandoverCounts }) {
    if (metric !== "ontime" && metric !== "late") {
 @@ -647,8 +661,12 @@
@@ -33,7 +33,7 @@
 +    )]));
 +    return { windows, areas, byArea, combined: combineHandoverCounts(windows.map(window => window.total), c.riders) };
 +  }, [area, handoverWindows, expired, periodSummary, rows, data?.day, now, c.riders]);
- 
+
    const orderStatuses = [
      { label: "Đang giao", value: c.delivering, tone: "active" },
 @@ -908,16 +926,18 @@
@@ -96,7 +96,7 @@
 +          </> : <p>Chưa đủ dữ liệu để tính Received và Delivered theo COT.</p>}
          </section>
        )}
- 
+
 --- a/components/wh/wh.module.css
 +++ b/components/wh/wh.module.css
 @@ -219,7 +219,7 @@
