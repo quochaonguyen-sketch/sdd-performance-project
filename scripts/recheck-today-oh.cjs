@@ -21,14 +21,17 @@ async function scan(orders){
  const ref=new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split('.')[0],url=new URL(process.env.DATABASE_URL);
  assert.ok(url.hostname.includes(ref)||decodeURIComponent(url.username).includes(ref),'Database project mismatch');
  const day=dayNow();
- const orders=await db.$queryRawUnsafe('select order_key,order_code,rider_code,created_at,onhold_at from public.onhold_daily_orders where report_date=$1::date order by order_key',day);
+ const orders=await db.$queryRawUnsafe('select order_key,order_code,rider_code,created_at,onhold_at,hour from public.onhold_daily_orders where report_date=$1::date order by order_key',day);
  assert.ok(orders.length,'No OH orders today');
  console.log('Checking all',orders.length,'OH orders for',day);
  const result=await scan(orders);assert.equal(result.day,day);assert.equal(dayNow(),day);assert.equal(result.checked,orders.length);
  assert.equal(result.project,ref,'Worker project mismatch');assert.equal(result.station,'4232','Worker station mismatch');
  const keys=result.remove_keys;assert.equal(new Set(keys).size,keys.length);assert.ok(keys.every(k=>orders.some(o=>o.order_key===k)));
- console.log(JSON.stringify({...result,remove_keys:undefined,remove_count:keys.length}));
- if(!process.argv.includes('--apply')||!keys.length)return;
+ const updates=result.rider_updates??[];
+ assert.equal(new Set(updates.map(r=>r.order_key)).size,updates.length);
+ assert.ok(updates.every(r=>orders.some(o=>o.order_key===r.order_key)&&!keys.includes(r.order_key)&&/^\d+$/.test(r.rider_code)));
+ console.log(JSON.stringify({...result,remove_keys:undefined,rider_updates:undefined,remove_count:keys.length,corrected_riders:updates.length}));
+ if(!process.argv.includes('--apply')||(!keys.length&&!updates.length))return;
  const outcome=await db.$transaction(async tx=>{
   await tx.$executeRawUnsafe("set local lock_timeout='10s'");
   await tx.$executeRawUnsafe('select pg_advisory_xact_lock(948251,8)');
@@ -46,6 +49,8 @@ async function scan(orders){
   await tx.$executeRawUnsafe('insert into public.onhold_daily_exclusions(report_date,order_key) select $1::date,jsonb_array_elements_text($2::jsonb) on conflict do nothing',day,JSON.stringify(keys));
   const removed=await tx.$executeRawUnsafe("delete from public.onhold_daily_orders o where report_date=$1::date and order_key in (select jsonb_array_elements_text($2::jsonb))",day,JSON.stringify(keys));
   assert.equal(removed,keys.length,'Order list changed; rerun lookup');
+  const corrected=await tx.$executeRawUnsafe('update public.onhold_daily_orders o set rider_code=u.rider_code,rider_name=u.rider_name from jsonb_to_recordset($2::jsonb) u(order_key text,rider_code text,rider_name text) where o.report_date=$1::date and o.order_key=u.order_key and exists(select 1 from public.riders r where r.rider_code=u.rider_code)',day,JSON.stringify(updates));
+  assert.equal(corrected,updates.length,'Rider directory changed; rerun lookup');
   await tx.$executeRawUnsafe('delete from public.onhold_daily_seen where report_date=$1::date and order_key in (select jsonb_array_elements_text($2::jsonb))',day,JSON.stringify(keys));
   await tx.$executeRawUnsafe('delete from public.onhold_daily_pivot where report_date=$1::date',day);
   await tx.$executeRawUnsafe('insert into public.onhold_daily_pivot(report_date,area,reason,hour,status,district,ward,rider_code,rider_name,reason_label,orders) select report_date,area,reason,hour,status,district,ward,rider_code,rider_name,reason_label,count(*)::int from public.onhold_daily_orders where report_date=$1::date group by report_date,area,reason,hour,status,district,ward,rider_code,rider_name,reason_label',day);
@@ -53,7 +58,7 @@ async function scan(orders){
   const [check]=await tx.$queryRawUnsafe('select (select count(*)::int from public.onhold_daily_orders where report_date=$1::date) details,(select sum(orders)::int from public.onhold_daily_pivot where report_date=$1::date) pivot,(select count(*)::int from public.onhold_daily_seen where report_date=$1::date) seen',day);
   assert.equal(check.details,before.n-removed);assert.equal(check.pivot,check.details);assert.equal(check.seen,check.details);
   if(process.argv.includes('--test'))throw Object.assign(Error('rollback'),{verification:check});
-  return {removed,total:check.details};
+  return {removed,corrected,total:check.details};
  },{timeout:60000});
  console.log('Applied OH correction:',JSON.stringify(outcome));
 })().catch(e=>{if(e.verification)console.log('Repair verified and rolled back:',JSON.stringify(e.verification));else{console.error(e.message);process.exitCode=1}}).finally(()=>db.$disconnect());
