@@ -40,6 +40,16 @@
 @media(max-width:700px) { .header { padding:0 0 16px; } .header h1 { font-size:23px; } }
 
 .volumeSection { display: grid; gap: 14px; min-width: 0; }
+.tonedPanel { border-top: 3px solid var(--tone); }
+.tonedPanel .panelHeading { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.panelHeading h3 { display: flex; align-items: center; gap: 8px; margin: 7px 0 0; font-size: 17px; font-weight: 700; }
+.tonedPanel .panelHeading h3 svg { color: var(--tone); flex-shrink: 0; }
+.tonedPanel .rankTrack i { background: var(--tone); }
+.kpi { position: relative; }
+.header > div > p:last-child { color: var(--muted); }
+.kpi:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.areaTable thead { background: var(--soft); }
+.areaTable tbody tr:hover { background: var(--soft); }
 .volumeSection, .noOrdersPanel { scroll-margin-top: 72px; }
 .noOrdersHeading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; }
 .noOrdersHeading h2 { margin: 0; font-size: 17px; font-weight: 700; }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { readJsonResponse } from "@/lib/http/json-response";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, ArrowUpRight, CalendarDays, Clock3, Layers3, PackageCheck, RefreshCcw, Truck } from "lucide-react";
+import { Activity, ArrowDown, ArrowUpRight, Building2, CalendarDays, ChartColumnIncreasing, Clock3, Gauge, Layers3, MapPinned, PackageCheck, RefreshCcw, Truck, Users } from "lucide-react";
 import type { PickupRider } from "@/lib/pickup/realtime";
 import { OPERATING_AREAS, normalizeOperatingArea } from "@/lib/locations/operating-areas";
 import { completionRate, type OperationsOverview } from "@/lib/dashboard/operations-overview";
@@ -12,6 +12,8 @@ import { useReportInitialDataLoading } from "@/components/layout/app-loading-sto
 import { SpotlightSheen, useDashboardSpotlight } from "./dashboard-spotlight";
 import spotlight from "./dashboard-spotlight.module.css";
 import s from "./operations-dashboard.module.css";
+import m from "./dashboard-modules.module.css";
+import { TopOhRiders } from "./top-oh-riders";
 import { DashboardVolume } from "./dashboard-volume";
 import { DashboardHubSheet, useHubSheet } from "./dashboard-hub-sheet";
 import { DashboardFc } from "./dashboard-fc";
@@ -103,6 +105,29 @@ export function OperationsDashboard() {
   return <div ref={root} className={spotlight.root}><DashboardOverviewContent data={data} loading={loading} updated={updated} refreshKey={refreshKey} onRefresh={() => { setRefreshKey(value => value + 1); void load(); }} /></div>;
 }
 
+const dashboardModules = {
+  hub: { number: "01", label: "Hub", title: "Tình hình Hub", sub: "Sức khỏe vận hành, nhân sự và tình hình tại trạm", icon: Building2, tone: "cyan" },
+  kpi: { number: "02", label: "KPI", title: "Chỉ số điều hành", sub: "Nắm nhanh tỷ lệ hoàn thành và lượng đơn tồn", icon: Gauge, tone: "blue" },
+  volume: { number: "03", label: "Sản lượng & FC", title: "Sản lượng & FC", sub: "Sản lượng giao nhận KV1–KV5 và FC HCM theo ngày", icon: ChartColumnIncreasing, tone: "purple" },
+  oh: { number: "04", label: "Phân tích OH", title: "Phân tích OH · 14 ngày", sub: "Top rider OH Delivery và OH Pickup trong 14 ngày gần nhất", icon: Activity, tone: "teal" },
+  backlog: { number: "05", label: "Tồn kho", title: "Kiểm soát tồn kho", sub: "Hai nguồn tồn độc lập · không cộng với đơn đang giao/đang lấy", icon: Layers3, tone: "amber" },
+  area: { number: "06", label: "Khu vực", title: "So sánh khu vực", sub: "Đối chiếu hiệu suất và tồn kho của 5 khu vực", icon: MapPinned, tone: "blue" },
+  riders: { number: "07", label: "Rider", title: "Theo dõi Rider", sub: "Nhận diện rider Active nhiều ngày không phát sinh đơn", icon: Users, tone: "rose" },
+} as const;
+type DashboardModule = keyof typeof dashboardModules;
+
+function DashboardModuleSection({ module, children }: { module: DashboardModule; children: ReactNode }) {
+  const { number, title, sub, icon: Icon, tone } = dashboardModules[module];
+  return <section id={`dashboard-${module}`} className={m.module} data-module-tone={tone} aria-labelledby={`dashboard-${module}-title`}>
+    <header className={m.moduleHeader}>
+      <span className={m.moduleIcon}><Icon size={21} aria-hidden="true" /></span>
+      <div className={m.moduleCopy}><h2 id={`dashboard-${module}-title`}>{title}</h2><p>{sub}</p></div>
+      <span className={m.moduleNumber} aria-label={`Module ${number}`}>{number}</span>
+    </header>
+    <div className={m.moduleBody}>{children}</div>
+  </section>;
+}
+
 export function DashboardOverviewContent({ data, loading, updated, onRefresh, refreshKey = 0 }: { refreshKey?: number; data: DashboardOverviewData; loading: boolean; updated: string | null; onRefresh: () => void }) {
   const hub = useHubSheet(refreshKey);
   const live = data.operations.data?.live.data;
@@ -134,59 +159,47 @@ export function DashboardOverviewContent({ data, loading, updated, onRefresh, re
   const issues = [liveError && "Live Dashboard", data.pickup.error && "Live Pickup", data.pickupBacklog.error && "Pickup Backlog", deliveryError && "Delivery Backlog", data.volume.error && "Volume"].filter(Boolean);
   return <div className={s.dashboard}>
     <header className={`ops-page-header ${s.header}`}>
-      <div><h1>Operations Overview</h1></div>
+      <div><p className={m.pageEyebrow}>SDD OPERATIONS · KV1–KV5</p><h1>Tổng quan vận hành</h1><p className={m.pageDescription}>Theo dõi từng mảng vận hành trong một không gian.</p></div>
       <div className={`ops-page-actions ${s.headerActions}`}><span><Clock3 size={14} />{updated ? `Đã kiểm tra ${stamp(updated)}` : "Đang tổng hợp dữ liệu"}</span><button type="button" onClick={onRefresh} disabled={loading}><RefreshCcw size={15} className={loading ? s.spinning : ""} />{loading ? "Đang tải" : "Làm mới"}</button></div>
     </header>
-    <nav className={s.sourceNav} aria-label="Các trang dữ liệu nguồn">{[["Hub Overview","#hub-overview"],["Volume & FC","#volume-overview"],["Onhold Analytics","/onhold"],["Live Dashboard","/realtime-dashboard"],["Rider Performance","/performance"],["Live Pickup","/pickup-realtime"],["Pickup Backlog","/lmhub-inventory"],["Delivery Backlog","/inventory-delivery"],["Rider 0 đơn","#rider-no-orders"]].map(([label,href]) => href.startsWith("#") ? <a key={href} href={href}>{label}<ArrowUpRight size={13}/></a> : <Link key={href} href={href}>{label}<ArrowUpRight size={13}/></Link>)}</nav>
+    <nav className={m.moduleNav} aria-label="Đi đến module Dashboard">
+      {(Object.entries(dashboardModules) as [DashboardModule, typeof dashboardModules[DashboardModule]][]).map(([key, item]) => <a key={key} href={`#dashboard-${key}`} data-module-tone={item.tone}><item.icon size={16} aria-hidden="true" /><span>{item.label}</span><ArrowDown size={12} aria-hidden="true" /></a>)}
+    </nav>
     <div className={s.scope}><span><i/> KV1–KV5</span><span>Snapshot mới nhất của từng nguồn</span><span>Realtime mỗi phút · Phân tích cache 2–5 phút · UTC+7</span></div>
     {!!issues.length && <div className={s.notice} role="status">Chưa tải được: {issues.join(", ")}. Các phần còn lại vẫn hiển thị dữ liệu đã tải.<button type="button" disabled={loading} onClick={onRefresh}>Thử lại</button></div>}
 
     <DashboardReportButton />
-    <DashboardHubSheet source={hub} />
+    <DashboardModuleSection module="hub"><DashboardHubSheet source={hub} /></DashboardModuleSection>
+    <DashboardModuleSection module="kpi">
     <section className={s.kpis} aria-label="Chỉ số điều hành">
-      <Kpi label="Delivery completion" value={pct(liveRate)} detail={`${fmt(live?.delivered)} / ${fmt(live?.assigned)} đơn gán`} href="/realtime-dashboard" icon={<Truck size={19}/>} tone="blue" />
-      <Kpi label="Pickup completion" value={pct(pickupRate)} detail={`${fmt(pickup?.picked)} / ${fmt(pickup?.assigned)} đơn gán`} href="/pickup-realtime" icon={<PackageCheck size={19}/>} tone="teal" />
-      <Kpi label="Pickup backlog" value={fmt(pickupBacklog?.total)} detail="Đơn Assigned chờ lấy · snapshot tồn" href="/lmhub-inventory" icon={<Layers3 size={19}/>} tone="purple" />
-      <Kpi label="Delivery backlog" value={fmt(delivery?.total)} detail="Đơn đang tồn giao · snapshot tồn" href="/inventory-delivery" icon={<Truck size={19}/>} tone="amber" />
+      <Kpi label="Hoàn thành giao hàng" value={pct(liveRate)} detail={`${fmt(live?.delivered)} / ${fmt(live?.assigned)} đơn gán`} href="/realtime-dashboard" icon={<Truck size={19}/>} tone="blue" />
+      <Kpi label="Hoàn thành lấy hàng" value={pct(pickupRate)} detail={`${fmt(pickup?.picked)} / ${fmt(pickup?.assigned)} đơn gán`} href="/pickup-realtime" icon={<PackageCheck size={19}/>} tone="teal" />
+      <Kpi label="Tồn lấy hàng" value={fmt(pickupBacklog?.total)} detail="Đơn Assigned chờ lấy · snapshot tồn" href="/lmhub-inventory" icon={<Layers3 size={19}/>} tone="purple" />
+      <Kpi label="Tồn giao hàng" value={fmt(delivery?.total)} detail="Đơn đang tồn giao · snapshot tồn" href="/inventory-delivery" icon={<Truck size={19}/>} tone="amber" />
     </section>
 
-    <section id="volume-overview" className={s.volumeSection} aria-label="Volume & FC">
-      <SectionTitle number="01" title="Volume & FC" sub="Sản lượng giao nhận KV1–KV5 và FC HCM theo ngày" />
+    </DashboardModuleSection>
+    <DashboardModuleSection module="volume">
+    <div id="volume-overview" className={s.volumeSection}>
       <DashboardVolume source={data.volume} loading={data.volume.loading ?? loading}>
         <DashboardFc
           source={hub.error ? { data: null, error: "Chưa cập nhật được nguồn FC. Thử làm mới Dashboard." } : hub.data?.fc}
           hub={hub.error ? null : hub.data}
         />
       </DashboardVolume>
-    </section>
-
-    <SectionTitle number="02" title="Live Operations" sub="Tiến độ hiện tại" />
-    <div className={s.twoColumns}>
-      <Panel title="Delivery progress" eyebrow="LIVE DASHBOARD" href="/realtime-dashboard" icon={<Activity size={17}/>}>
-        <SourceStatus error={liveError} at={data.operations.data?.live.snapshotAt} loading={data.operations.loading ?? loading} />
-        <div className={s.progressLead}><strong>{pct(liveRate)}</strong><span>Đã giao thành công<small>{data.operations.data?.live.workDate ? `Ngày vận hành ${dayLabel(data.operations.data.live.workDate)}` : "Chưa có ngày vận hành"}</small></span></div>
-        <Progress done={live?.delivered} total={live?.assigned} tone="blue" label="Tỷ lệ giao thành công"/>
-        <Metrics items={[["Đã gán",live?.assigned],["Đã giao",live?.delivered],["Đang giao",live?.delivering],["Failed",live?.failed]]}/>
-        <div className={s.panelFooter}><span>{fmt(live?.riders)} rider có dữ liệu</span><span>{fmt(live?.idleRiders)} rider còn đơn và ngừng giao ≥60 phút</span></div>
-      </Panel>
-      <Panel title="Pickup progress" eyebrow="LIVE PICKUP" href="/pickup-realtime" icon={<PackageCheck size={17}/>}>
-        <SourceStatus error={data.pickup.error} at={pickupSource?.riderSnapshotAt} loading={data.pickup.loading ?? loading} stale={pickupSource?.riderStale}/>
-        <div className={s.progressLead} data-tone="teal"><strong>{pct(pickupRate)}</strong><span>Đã lấy thành công<small>Tổng theo rider KV1–KV5</small></span></div>
-        <Progress done={pickup?.picked} total={pickup?.assigned} tone="teal" label="Tỷ lệ lấy thành công"/>
-        <Metrics items={[["Đã gán",pickup?.assigned],["Đã lấy",pickup?.picked],["Chờ lấy",pickup ? Math.max(0,pickup.assigned-pickup.picked-pickup.onhold) : null],["On Hold",pickup?.onhold]]}/>
-        <div className={s.panelFooter}><span>{fmt(pickup?.covered)} rider có dữ liệu</span><span>{fmt(pickup?.missing)} rider chưa có số realtime</span></div>
-      </Panel>
     </div>
+    </DashboardModuleSection>
 
-    <SectionTitle number="03" title="Backlog Control" sub="Hai nguồn tồn độc lập · không cộng với đơn đang giao/đang lấy"/>
+    <DashboardModuleSection module="oh"><TopOhRiders refreshKey={refreshKey} /></DashboardModuleSection>
+    <DashboardModuleSection module="backlog">
     <div className={s.twoColumns}>
-      <Panel title="Pickup Backlog" eyebrow="ASSIGNED · CHỜ LẤY" href="/lmhub-inventory" icon={<Layers3 size={17}/>}>
+      <Panel tone="purple" title="Tồn lấy hàng · Pickup" eyebrow="ASSIGNED · CHỜ LẤY" href="/lmhub-inventory" icon={<Layers3 size={17}/>}>
         <SourceStatus error={data.pickupBacklog.error} at={data.pickupBacklog.data?.snapshotAt} loading={data.pickupBacklog.loading ?? loading}/>
         <Metrics items={[["Tổng tồn",pickupBacklog?.total],["COT 1",pickupBacklog?.cot1],["COT 2",pickupBacklog?.cot2]]}/>
         <h3 className={s.listTitle}>Zone có nhiều tồn nhất</h3>
         <Ranking rows={pickupBacklog?.top ?? []} ready={!!pickupBacklog} empty="Chưa ghi nhận tồn pickup"/>
       </Panel>
-      <Panel title="Delivery Backlog" eyebrow="TỒN GIAO HÀNG" href="/inventory-delivery" icon={<Truck size={17}/>}>
+      <Panel tone="amber" title="Tồn giao hàng · Delivery" eyebrow="TỒN GIAO HÀNG" href="/inventory-delivery" icon={<Truck size={17}/>}>
         <SourceStatus error={deliveryError} at={data.operations.data?.backlog.snapshotAt} loading={data.operations.loading ?? loading}/>
         <Metrics items={[["Tổng tồn",delivery?.total],["COT 1",delivery?.cot1],["COT 2",delivery?.cot2]]}/>
         {!!delivery?.unknownCot && <p className={s.caption}>{fmt(delivery.unknownCot)} đơn chưa xác định COT.</p>}
@@ -195,7 +208,8 @@ export function DashboardOverviewContent({ data, loading, updated, onRefresh, re
       </Panel>
     </div>
 
-    <SectionTitle number="04" title="Area Overview" sub="So sánh 5 khu vực · tỷ lệ live và backlog từ các snapshot riêng"/>
+    </DashboardModuleSection>
+    <DashboardModuleSection module="area">
     <section className={s.panel} aria-label="Tổng hợp theo khu vực"><div className={s.tableWrap}><table className={s.areaTable}><thead><tr><th>Khu vực</th><th>Delivery live<small>Đã giao / gán</small></th><th>Pickup live<small>Đã lấy / gán theo rider</small></th><th>Delivery rate<small>Snapshot giao</small></th><th>Pickup rate<small>Snapshot lấy</small></th><th>Pickup backlog</th><th>Delivery backlog</th></tr></thead><tbody>{OPERATING_AREAS.map(area => {
       const d = live?.areas.find(r=>r.area===area);
       const pickupRiders = pickup?.riders.filter(r=>r.area===area && r.metrics) ?? [];
@@ -204,7 +218,13 @@ export function DashboardOverviewContent({ data, loading, updated, onRefresh, re
       const db = delivery?.areas.find(r=>r.area===area)?.orders;
       return <tr key={area}><th><span className={s.areaBadge}>{area}</span></th><td>{d ? `${fmt(d.delivered)} / ${fmt(d.assigned)}` : "—"}</td><td>{p ? `${fmt(p.picked)} / ${fmt(p.assigned)}` : "—"}</td><td><Rate value={d ? completionRate(d.delivered,d.assigned):null} tone="blue"/></td><td><Rate value={p ? completionRate(p.picked,p.assigned):null} tone="teal"/></td><td>{fmt(pb)}</td><td>{fmt(db)}</td></tr>;
     })}</tbody></table></div></section>
-    <RiderNoOrders source={data.noOrders} loading={data.noOrders.loading ?? loading} />
+    </DashboardModuleSection>
+    <DashboardModuleSection module="riders">
+      <RiderNoOrders source={data.noOrders} loading={data.noOrders.loading ?? loading} />
+    </DashboardModuleSection>
+    <details className={m.sourceDirectory}><summary>Mở các trang dữ liệu nguồn</summary>
+    <nav className={s.sourceNav} aria-label="Các trang dữ liệu nguồn">{[["Hub Overview","#hub-overview"],["Volume & FC","#volume-overview"],["Onhold Analytics","/onhold"],["Live Dashboard","/realtime-dashboard"],["Rider Performance","/performance"],["Live Pickup","/pickup-realtime"],["Pickup Backlog","/lmhub-inventory"],["Delivery Backlog","/inventory-delivery"],["Rider 0 đơn","#rider-no-orders"]].map(([label,href]) => href.startsWith("#") ? <a key={href} href={href}>{label}<ArrowUpRight size={13}/></a> : <Link key={href} href={href}>{label}<ArrowUpRight size={13}/></Link>)}</nav>
+    </details>
   </div>;
 }
 
@@ -261,11 +281,9 @@ function RiderNoOrders({ source, loading }: { source: Source<RiderNoOrdersReport
   );
 }
 
-function SectionTitle({number,title,sub}:{number:string;title:string;sub:string}) { return <div className={s.sectionHeading}><div><span>{number}</span><h2>{title}</h2></div><p>{sub}</p></div>; }
 function Kpi({label,value,detail,href,icon,tone}:{label:string;value:string;detail:string;href:string;icon:ReactNode;tone:string}) { return <Link className={s.kpi} href={href} data-tone={tone} data-dashboard-spotlight={label} data-spotlight-value={value}><div><span>{label}</span>{icon}</div><strong>{value}</strong><p>{detail}</p><ArrowUpRight className={s.kpiArrow} size={15}/><SpotlightSheen/></Link>; }
-function Panel({title,eyebrow,href,icon,children}:{title:string;eyebrow:string;href:string;icon?:ReactNode;children:ReactNode}) { return <section className={s.panel}><div className={s.panelHeading}><div><p className={s.eyebrow}>{eyebrow}</p><h2>{icon}{title}</h2></div><Link href={href} aria-label={`Xem chi tiết ${title}`}>Chi tiết<ArrowUpRight size={14}/></Link></div>{children}</section>; }
+function Panel({title,eyebrow,href,icon,children,tone}:{title:string;eyebrow:string;href:string;icon?:ReactNode;children:ReactNode;tone:string}) { return <section className={`${s.panel} ${s.tonedPanel}`} data-tone={tone}><div className={s.panelHeading}><div><p className={s.eyebrow}>{eyebrow}</p><h3>{icon}{title}</h3></div><Link href={href} aria-label={`Xem chi tiết ${title}`}>Chi tiết<ArrowUpRight size={14}/></Link></div>{children}</section>; }
 function SourceStatus({at,error,loading,stale}:{at?:string|null;error?:string|null;loading:boolean;stale?:boolean}) { return <p className={error || stale ? s.error : s.sourceStatus}>{error ? "Không tải được nguồn này. Thử làm mới." : `${loading && !at ? "Đang tải…" : `Snapshot ${stamp(at)}`}${stale ? " · Dữ liệu rider chưa mới" : ""}`}</p>; }
 function Metrics({items}:{items:[string,number|null|undefined][]}) { return <dl className={s.metrics}>{items.map(([label,n])=><div key={label}><dt>{label}</dt><dd>{fmt(n)}</dd></div>)}</dl>; }
-function Progress({done,total,tone,label}:{done?:number;total?:number;tone:string;label:string}) { const rate=done!=null&&total!=null?completionRate(done,total):null;return <div className={s.progress} data-tone={tone} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate==null?undefined:Math.min(100,Math.max(0,rate))} aria-valuetext={pct(rate)}><i style={{width:`${Math.min(100,Math.max(0,rate??0))}%`}}/></div>; }
 function Ranking({rows,ready,empty}:{rows:{area:string;label:string;orders:number}[];ready:boolean;empty:string}) {const max=Math.max(...rows.map(r=>r.orders),1);return <div className={s.ranking}>{rows.map((r,index)=><div key={`${r.area}:${r.label}`}><span className={s.rankIndex}>{index+1}</span><div><span>{r.label}<small>{r.area}</small></span><div className={s.rankTrack}><i style={{width:`${r.orders/max*100}%`}}/></div></div><strong>{fmt(r.orders)}</strong></div>)}{!rows.length&&<p className={s.empty}>{ready?empty:"Chưa có dữ liệu nguồn"}</p>}</div>; }
 function Rate({value,tone}:{value:number|null;tone:string}) {return <div className={s.rate} data-tone={tone}><span>{pct(value)}</span><i><b style={{width:`${Math.min(100,Math.max(0,value??0))}%`}}/></i></div>; }
